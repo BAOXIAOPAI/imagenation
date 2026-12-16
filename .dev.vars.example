@@ -1,0 +1,9 @@
+RUN_MODE=mock
+KEY_CONFIG=[{"id":"key-1","name":"通道 1","endpointRef":"MCP_ENDPOINT_1","secretRef":"MCP_TOKEN_1","imageHostsRef":"MCP_HOSTS_1","groupId":"shared","concurrency":1,"callIntervalMs":5,"submitIntervalMs":50},{"id":"key-2","name":"通道 2","endpointRef":"MCP_ENDPOINT_2","secretRef":"MCP_TOKEN_2","imageHostsRef":"MCP_HOSTS_2","groupId":"shared","concurrency":1,"callIntervalMs":5,"submitIntervalMs":50}]
+GROUP_CONFIG=[{"id":"shared","concurrency":2,"callIntervalMs":5,"submitIntervalMs":50}]
+ADMIN_SETUP_TOKEN=
+CARD_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+BETTER_AUTH_URL=http://127.0.0.1:3000
+ZENSHI_OAUTH_ISSUER=https://zenshi.cc.cd
+ZENSHI_OAUTH_CLIENT_ID=
+ZENSHI_OAUTH_CLIENT_SECRET=

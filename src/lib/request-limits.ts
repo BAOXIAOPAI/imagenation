@@ -1,0 +1,11 @@
+export const REQUEST_LIMITS = {
+  ADMIN_LIMITER: 30,
+  AUTH_LIMITER: 10,
+  GENERATE_LIMITER: 12,
+  MCP_LIMITER: 90,
+  PUBLIC_READ_LIMITER: 240,
+  REDEEM_LIMITER: 10,
+  SETUP_LIMITER: 10,
+} as const;
+
+export type RequestLimiter = keyof typeof REQUEST_LIMITS;

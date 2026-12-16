@@ -1,0 +1,105 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "imagenation-saas",
+  "main": "src/server.ts",
+  "compatibility_date": "2026-08-05",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BUCKET"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SCHEDULER",
+        "class_name": "Scheduler"
+      },
+      {
+        "name": "MOCK_UPSTREAM",
+        "class_name": "MockUpstream"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["Scheduler", "MockUpstream"]
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "GENERATE_LIMITER",
+      "namespace_id": "2001",
+      "simple": {
+        "limit": 12,
+        "period": 60
+      }
+    },
+    {
+      "name": "AUTH_LIMITER",
+      "namespace_id": "2002",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
+    },
+    {
+      "name": "REDEEM_LIMITER",
+      "namespace_id": "2003",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
+    },
+    {
+      "name": "SETUP_LIMITER",
+      "namespace_id": "2005",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
+    },
+    {
+      "name": "ADMIN_LIMITER",
+      "namespace_id": "2006",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    },
+    {
+      "name": "MCP_LIMITER",
+      "namespace_id": "2008",
+      "simple": {
+        "limit": 90,
+        "period": 60
+      }
+    },
+    {
+      "name": "PUBLIC_READ_LIMITER",
+      "namespace_id": "2007",
+      "simple": {
+        "limit": 240,
+        "period": 60
+      }
+    }
+  ],
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+  "vars": {
+    "RUN_MODE": "live",
+    "KEY_CONFIG": "[{\"id\":\"key-1\",\"name\":\"通道 1\",\"endpointRef\":\"MCP_ENDPOINT_1\",\"secretRef\":\"MCP_TOKEN_1\",\"imageHostsRef\":\"MCP_HOSTS_1\",\"groupId\":\"group-1\",\"concurrency\":1,\"callIntervalMs\":1000,\"submitIntervalMs\":61000},{\"id\":\"key-2\",\"name\":\"通道 2\",\"endpointRef\":\"MCP_ENDPOINT_2\",\"secretRef\":\"MCP_TOKEN_2\",\"imageHostsRef\":\"MCP_HOSTS_2\",\"groupId\":\"group-2\",\"concurrency\":1,\"callIntervalMs\":1000,\"submitIntervalMs\":61000},{\"id\":\"key-3\",\"name\":\"通道 3\",\"endpointRef\":\"MCP_ENDPOINT_3\",\"secretRef\":\"MCP_TOKEN_3\",\"imageHostsRef\":\"MCP_HOSTS_3\",\"groupId\":\"group-3\",\"concurrency\":1,\"callIntervalMs\":1000,\"submitIntervalMs\":61000}]",
+    "GROUP_CONFIG": "[{\"id\":\"group-1\",\"concurrency\":1,\"callIntervalMs\":1000,\"submitIntervalMs\":61000},{\"id\":\"group-2\",\"concurrency\":1,\"callIntervalMs\":1000,\"submitIntervalMs\":61000},{\"id\":\"group-3\",\"concurrency\":1,\"callIntervalMs\":1000,\"submitIntervalMs\":61000}]"
+  }
+}

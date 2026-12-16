@@ -1,0 +1,1 @@
+ALTER TABLE `invitation_batch` ADD `encrypted_codes` text;

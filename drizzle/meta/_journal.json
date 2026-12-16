@@ -1,0 +1,146 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1786353857094,
+      "tag": "0000_faulty_the_phantom",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1786529351464,
+      "tag": "0001_motionless_tyger_tiger",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1794995000000,
+      "tag": "0002_mcp_commerce",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1794998000000,
+      "tag": "0003_image_storage_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795005353675,
+      "tag": "0004_admin_reporting_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795085694167,
+      "tag": "0005_admin_audit_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795087613233,
+      "tag": "0006_better_auth_two_factor",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795096258540,
+      "tag": "0007_session_mfa_proof",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795228962363,
+      "tag": "0008_odd_sasquatch",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795234332259,
+      "tag": "0009_invitation_signup_atomic",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795242081278,
+      "tag": "0010_admin_user_controls",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1795403298121,
+      "tag": "0011_invitation_batch_encryption",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795592106675,
+      "tag": "0012_member_invites_and_announcements",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1795594674885,
+      "tag": "0013_history_self_delete_and_earned_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1795860000000,
+      "tag": "0014_zenshi_oauth_pool",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1795863000000,
+      "tag": "0015_remove_daily_signup_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796342400000,
+      "tag": "0016_account_mcp_generation",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796398500000,
+      "tag": "0017_credit_package_purchase_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796428800000,
+      "tag": "0018_open_registration_toggle",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796774400000,
+      "tag": "0019_mcp_pass_cards_and_50_limit",
+      "breakpoints": true
+    }
+  ]
+}
