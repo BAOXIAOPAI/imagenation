@@ -1,14 +1,131 @@
-# Imagenation 中文生图 SaaS
+<div align="center">
 
-项目基于 [Imagenation 上游源码](https://github.com/mayarid/imagenation-saas) 的 `e77e037`。保留 TanStack Start 工作台、响应式导航、Better Auth 邮箱注册与登录、D1 累计积分流水及管理侧栏。用户可通过签到、邀请和卡密兑换获得积分，生图由 Cloudflare Workers、D1、SQLite Durable Object 和私有 R2 协作完成。
+# Imagenation
 
-正式公开测试入口为 [imagenation.us.ci](https://imagenation.us.ci)。原 [workers.dev 地址](https://imagenation-mcp-test.baoxiaopai.workers.dev) 暂留作迁移备用入口，待新域完整业务验收后再退役。本轮绑定、部署与未完成验收项以 [自定义域名迁移报告](custom-domain-migration-report.md) 为准。
+**把灵感变成图像：一个运行在 Cloudflare 边缘网络上的中文 AI 生图与 MCP 服务。**
 
-Prompt Studio 已同步到主站。登录后，在提示词栏旁打开「提示词助手 · 内测」。新账号和零积分账号也可以使用。API Key 仅保存在当前页面内存，浏览器直连用户填写的 HTTPS API。目标服务需支持 CORS，费用由对应服务商收取。平台内置模型当前未开放。
+面向创作者与课程评审的在线体验项目，集成多风格工作台、参考图编辑、积分账户、账户级 MCP 和轻量管理后台。
 
-## 本地启动
+[在线体验](https://imagenation.us.ci) · [BS 课程体验说明](https://imagenation.us.ci/auth) · [部署与运维文档](docs/staging-cloudflare.md)
 
-在项目目录使用 Node.js 24+ 和 Bun：
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
+[![D1](https://img.shields.io/badge/Cloudflare-D1-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/d1/)
+[![R2](https://img.shields.io/badge/Cloudflare-R2-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/r2/)
+[![Durable Objects](https://img.shields.io/badge/Cloudflare-Durable%20Objects-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/durable-objects/)
+[![TanStack Start](https://img.shields.io/badge/TanStack-Start-FF4154?logo=tanstack)](https://tanstack.com/start)
+[![Better Auth](https://img.shields.io/badge/Auth-Better%20Auth-111111)](https://www.better-auth.com/)
+[![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-6C5CE7)](https://modelcontextprotocol.io/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-imagenation.us.ci-2EA44F?logo=cloudflare&logoColor=white)](https://imagenation.us.ci)
+
+</div>
+
+> **项目定位**：面向课程展示和实际体验的全栈 AI 图像生成 SaaS。前端工作台通过 Cloudflare Workers 提供服务，D1 管理账户、任务与积分，SQLite Durable Objects 协调调度，R2 保存私有生成结果；推理由配置的上游通道完成。
+
+## 目录
+
+- [在线体验与 BS 课程快速体验](#在线体验与-bs-课程快速体验)
+- [首页工作台](#首页工作台)
+- [核心功能亮点](#核心功能亮点)
+- [系统架构](#系统架构)
+- [本地开发与验证](#本地开发与验证)
+- [Cloudflare 部署与运维](#cloudflare-部署与运维)
+- [项目文档](#项目文档)
+
+## 在线体验与 BS 课程快速体验
+
+**线上地址：** [https://imagenation.us.ci](https://imagenation.us.ci)
+
+1. 打开 [登录 / 注册页](https://imagenation.us.ci/auth)。
+2. 点击「**BS 课程可使用指定账号体验**」，页面会自动填入课程体验账号，无需手动复制凭据。
+3. 点击登录即可进入工作台。体验账号固定 **50 次/日**生图上限，并支持多地并发登录；MCP 与网页端共享账号额度及积分。
+4. 请勿在公开截图、录屏或讨论中展示任何 MCP Bearer Key。首次进入 MCP 面板时可查看接入说明，但不需要为了阅读本 README 创建或公开密钥。
+
+> 课程账号凭据由体验入口按需填入，不在此处重复列明；请勿将账号信息写入代码、日志或公开 issue。该账号适用于课程评审体验，不承诺个人数据隔离。
+
+<p align="center">
+  <img src="docs/screenshots/auth-bs-demo.png" alt="线上公开注册与 BS 课程体验入口" width="720">
+</p>
+
+## 首页工作台
+
+桌面端工作台将提示词、风格、尺寸、生成模式与速度选项放在左侧，右侧展示宽敞的多场景风格预览。以下截图取自线上页面（1440 × 900）。
+
+<p align="center">
+  <img src="docs/screenshots/home-workbench.png" alt="Imagenation 首页生图工作台及多风格预览画廊" width="100%">
+</p>
+
+## 核心功能亮点
+
+### 1. 七种文生图风格与多场景预览
+
+提供七种风格选择：**通用全能、自然写实、半写实厚涂、经典日漫、氛围插画、清透动漫、现代动漫**。风格卡片包含多场景轮播预览，支持触控板或鼠标左右滑动切换；部分动漫风格会提示英文提示词更容易获得预期效果。
+
+另有「智能改图」专用编辑风格，最多可添加 **16 张参考图**，并可在提示词中使用 `<image1>` 等标记关联图片。改图模式下可使用支持编辑的风格（例如通用全能）。
+
+### 2. 改图、极速档与可复现种子
+
+- **改图 / 参考（`mode=edit`）**：上传参考图后按编辑任务处理；系统支持 Worker 接收、校验并写入私有 R2，参考图不要求浏览器直传 R2。
+- **Turbo 极速模式**：在工作台选择速度档，具体可用能力由当前风格与通道配置决定。
+- **固定随机种子**：高级选项可指定 `seed`，用于在支持的通道中提升结果复现性；留空则自动随机。
+
+<p align="center">
+  <img src="docs/screenshots/edit-mode.png" alt="改图模式、参考图上传、速度档和随机种子选项" width="100%">
+</p>
+
+### 3. 账户级 MCP 生图服务
+
+登录后从首页打开「MCP 接入」，为自己的账户创建专用 API Key，并在支持 MCP 的 AI 客户端中使用。服务采用 **Streamable HTTP**，每个账户对应 `/mcp/<userId>` 入口，密钥通过 `Authorization: Bearer <API_KEY>` 传递，**不要拼入 URL**。
+
+- 普通额度为 **50 张/日**；有效 **24 小时 MCP 日卡**可解除日张数限制，生成仍按模型定价扣积分。
+- 每次批量请求支持 **1–5 张**，统一校验额度与积分并原子扣费，避免部分扣费后只创建部分任务。
+- 生成结果完成后需在 **15 分钟**内领取一次；领取即删除，建议客户端及时保存。
+- 面板提供密钥管理、账户额度概况和「复制给 AI」提示词，便于快速描述接入需求。
+- 密钥创建后完整值仅显示一次；如怀疑泄露，请立即撤销并重新创建。
+
+<p align="center">
+  <img src="docs/screenshots/mcp-guide.png" alt="登录后首页账户专属 MCP 接入面板；截图不包含任何明文密钥" width="720">
+</p>
+
+### 4. 积分、兑换与套餐
+
+积分账户支持每日签到、邀请奖励、卡密兑换和套餐商城。卡密通过 **SHA-256** 哈希校验；为支持管理员受控导出，卡密密文采用 **AES-256-GCM** 保护。站点支持公开注册，也可由管理员切换为邀请制。
+
+<p align="center">
+  <img src="docs/screenshots/credits-shop.png" alt="积分余额、每日签到、积分商城入口和卡密兑换" width="720">
+</p>
+
+### 5. Prompt Studio、公告与后台管理
+
+- **提示词助手（Prompt Studio BYOK）**：由用户自行配置兼容服务的 API Key；Key 保存在当前页面内存中，浏览器端请求还取决于服务商 CORS 策略，费用由相应服务商收取。
+- **站点公告与通道健康检测**：首页展示公告，可查看生图通道状态与近期成功情况；检测入口不生成图、不扣积分。
+- **管理后台**：包含 MFA 保护、用户封禁与审计、模型定价、通道调度及站点配置等运营能力。
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    U[浏览器 Web 工作台] -->|HTTPS / TanStack Start| W[Cloudflare Workers]
+    C[MCP Client] -->|Streamable HTTP /mcp/userId| W
+    W -->|账户、积分、任务、审计| D[(Cloudflare D1)]
+    W -->|调度、限流、冷却与状态| DO[(SQLite Durable Object)]
+    W -->|私有图片对象| R2[(Cloudflare R2)]
+    DO -->|任务分派| W
+    W -->|受控推理请求| P[上游推理通道]
+    P -->|生成结果| W
+    W -->|授权读取 / 临时 MCP 结果| U
+    W -->|MCP 工具与任务结果| C
+```
+
+浏览器提交任务后先由 D1 原子预留积分并返回任务 ID，调度对象负责协调并发与通道状态；成功图片保存在私有 R2，读取时校验身份、所有权和有效期。MCP 临时结果采用一次性领取窗口，不能将长期存储的公网图片地址当作访问凭据。
+
+## 本地开发与验证
+
+### 环境要求
+
+- **Node.js 24+**、**Bun** 与可用的 Cloudflare Wrangler 本地运行环境。
+- 项目使用 Vite、TanStack Start、Cloudflare Workers Vite 插件和 D1 本地状态。
+
+### 快速启动
 
 ```bash
 bun install --frozen-lockfile
@@ -17,101 +134,67 @@ npm run db:migrate
 npm run dev -- --host 127.0.0.1 --strictPort
 ```
 
-打开 [本地工作台](http://127.0.0.1:3000/) 。新数据库会跳转到 `/setup`。从本地 `.dev.vars` 读取 `ADMIN_SETUP_TOKEN`，创建任意本地演示管理员。以后直接登录即可。本地状态保存在 `.wrangler/state`。
+打开 [http://127.0.0.1:3000](http://127.0.0.1:3000)。全新本地数据库会进入 `/setup`，使用本地 `.dev.vars` 中的初始化配置建立演示管理员。所有本地状态留在 `.wrangler/state`，不要提交本机变量文件。
 
-1. 邮箱默认开放注册；管理员可在「站点设置」开启「邀请制注册」，邀请码仍可在「内测邀请码」管理。
-2. 用另一个邮箱注册普通账号（默认无需邀请码），进入「获取积分」签到。使用有效的用户邀请码注册，双方各得 100 积分。
-3. 在工作台选择任意模型和尺寸，填写提示词并提交。后台 Alarm 推进任务，离开工作台后可在「历史」继续查看。
-4. 以 `[url]` 结尾的 Mock 提示词演示通过签名域名白名单取图。加 `[fail]` 可模拟生图失败和退款。正常 Mock 返回合成测试 PNG，实际风格与模型画质以真实服务为准。
+### Mock 调试
 
-后台支持用户积分调整、模型定价与启停、任务列表、通道开关和统计。每个用户可同时进行一个生图任务。登录后可在「获取积分」输入未使用的卡密；兑换成功后，余额和积分明细会自动刷新。
+- 在提示词末尾添加 **`[url]`**：测试通过签名域名白名单处理图片 URL 的路径。
+- 在提示词末尾添加 **`[fail]`**：模拟生图失败与退款流程。
+- Mock 会返回测试图，不代表真实推理质量或生产通道状态。开发时不要复制线上密钥或上游配置到公开仓库。
 
-## 生成风格预览
-
-在 Imagenation 仓库中安装依赖和 WebP 编码工具 `cwebp`（macOS 可运行 `brew install webp`）。在本地忽略的 `.dev.vars` 或终端环境中设置真实通道的 `MCP_ENDPOINT_1`、`MCP_TOKEN_1`。若通道通过签名链接返回图片，还要把结果域名以 JSON 数组的形式填入 `MCP_HOSTS_1`。脚本可直接运行，无需启动 Web 工作台。
+### 验证命令
 
 ```bash
-npm run generate:style-previews
-npm run generate:style-previews -- recipe_a
+npm run check       # 格式与静态规则检查
+npm run typecheck   # TypeScript 类型检查
+npm run test        # Vitest 测试
+npm run build       # 生产构建
 ```
 
-脚本调用工作台现有的 MCP 客户端，用同一句示例词请求方图，优先选择 `832x832`，配方 C 在该尺寸不可用时请求 `1024x1024`。实际结果压缩为 `512x512`，保存到 `src/assets/style-previews/<模型 ID>.webp`。它不创建 Imagenation 用户历史、不扣本站积分。前端构建会打包目录中已有的预览，因此添图后需重新构建。若文生图目录缺少某个模型或指定尺寸，脚本会列出该项并跳过，批处理以非零状态退出。若实际推理调用在重试读取后仍失败，批次会停止，已生成的预览会保留。提交只执行一次。如果已经输出任务 ID，使用同一个通道执行 `npm run generate:style-previews -- --resume recipe_a <任务ID>` 可继续取回。
+更多本地 HTTP 与集成验证见 [`docs/validation-runbook.md`](docs/validation-runbook.md)；独立部署环境的验证记录见 [`docs/acceptance-2026-11-19.md`](docs/acceptance-2026-11-19.md)。
 
-## 管理员用户管理
+## Cloudflare 部署与运维
 
-完成 MFA 的既有 `admin` 账号进入 `/admin/accounts`，点击用户的「管理 / 详情」，可以查看用户资料、余额、有效会话数、最近管理记录，以及该用户最近三天的任务、提示词和图片。详情页默认显示最近 20 条任务，可跳转到按用户 ID 精确筛选的任务列表与积分流水。图片按需预览或下载，使用独立管理员图片接口，访问会写入审计日志，响应不缓存；普通用户的图片接口仍校验归属。
+> 部署前确认目标 Cloudflare 账号、Worker、D1、Durable Object、R2 和域名绑定均指向预期环境。先备份 D1、复核迁移，再发布 Worker；不要把线上配置或资源标识误用于本地 Mock。
 
-- 封禁／解封须填写原因。封禁立即撤销该用户全部会话，禁止重新登录和新建任务；数据库触发器同时阻止并发登录或生图绕过封禁。未被渠道领取的排队任务会取消并只退款一次，已经开始的任务继续结算。解封后需要重新登录，已取消任务不会恢复。
-- 「撤销全部登录」只撤销该用户当前的全部登录会话，用户可以重新登录。
-- 「删除用户」须输入完整邮箱确认，账号、积分、登录与任务数据会级联删除；有进行中任务时拒绝删除，应先封禁并等待结算。图片对应的孤立存储预留由五分钟清理任务分批处理，已用邀请码／兑换码不会重新开放。
-- 这些操作仅向既有管理员角色开放，沿用会话级 MFA、限流和管理审计；管理员账号及自身不能被封禁、删除或通过该入口撤销会话。不会自动增加管理员账号。
+### 仅需配置 Secret 名称
 
-该功能需要增量迁移 `0010_admin_user_controls.sql`（封禁字段、审计说明、登录与任务封禁触发器），上线前先备份目标 D1。无需新增 Secret 或修改现有管理员密码／MFA。
+真实值通过 Cloudflare Worker Secrets 或受控环境管理工具写入，不要写进 README、普通 `vars`、提交记录或日志。根据所启用的功能，核对以下变量名称：
 
-## 公开注册与邀请制开关
+- 推理通道：`MCP_ENDPOINT_n`、`MCP_TOKEN_n`、`MCP_HOSTS_n`；通道调度配置：`KEY_CONFIG`、`GROUP_CONFIG`。
+- 初始化与加密：`ADMIN_SETUP_TOKEN`、`CARD_ENCRYPTION_KEY`。
+- 认证：`BETTER_AUTH_URL`、可选 `BETTER_AUTH_SECRET`。
+- 其他 Cloudflare 绑定与环境配置请以当前 Worker 配置和对应运维文档为准，不在此处复制任何真实值。
 
-邮箱默认开放注册，邀请码选填；未填写时创建普通本地账号，不绑定邀请码或发放邀请奖励。主动填写无效、已用或已过期的邀请码会明确拒绝，不会静默忽略。完成 MFA 的管理员可在 `/admin/settings` 开启「邀请制注册」，此时邮箱注册必须提供有效邀请码，否则返回 `INVITATION_REQUIRED`。开关实时读取，无需重新部署。
+### 发布与变更原则
 
-公开配置只返回注册所需的 `requireInvitation`、Turnstile site key 与 OAuth 是否启用，不公开后台设置。所有邮箱注册仍需 Turnstile 人机验证及注册限流；已有账号登录、封禁拦截、Zenshi OAuth、管理员 MFA 和审计保持生效。首次管理员初始化仍使用初始化令牌。邀请码不授予管理员权限。
+1. 先检查环境、现有绑定与最近一次备份，保留现有 D1、私有 R2、Durable Object 与 Cron/Scheduler。
+2. schema 变更应先备份并单独评审迁移；不要将 Worker 发布和数据库迁移视为同一项自动操作。
+3. 确认构建、静态检查和目标环境验证通过后，按运维手册发布；发布后检查登录、积分、任务调度、图片读取和 MCP 关键流程。
+4. 轮换 Secret 时先新增配置并验证，再停用旧配置；不要在日志、截图或 issue 中粘贴密钥。
+5. 回滚前评估在途任务、已写入积分、兑换权益及图片生命周期，避免直接回退 schema 造成数据不一致。
 
-注册策略需要增量迁移 `0018_open_registration_toggle.sql`，默认 `require_invitation=0`，不改变 `signup_credits`。后台更新设置与审计原子提交；保存注册开关不重置注册赠送积分。2026 年 12 月 5 日已发布，备份、验证和回退边界见 [公开注册发布记录](docs/open-registration-2026-12-05.md)。
+### 运维与发布文档
 
-完成 MFA 的管理员可在 `/admin/invitations` 生成种子邀请码、查看用户邀请和今日全站注册计数。每码限注册一个账号，核销使用 SHA-256 哈希。新生成的批次可在管理员权限下重新导出。沿用既有奖励规则：用户邀请码发放双方奖励，管理员种子批次不发放邀请奖励。
+- [测试环境 Cloudflare 运维说明](docs/staging-cloudflare.md)
+- [安全运维手册](docs/security-operations-runbook.md)
+- [安全验收记录](docs/security-acceptance-2026-11-19.md)
+- [D1 恢复演练](docs/recovery-drill-2026-11-19.md)
+- [公开注册发布记录](docs/open-registration-2026-12-05.md)
+- [MCP 普通额度与日卡发布记录](docs/mcp-pass-50limit-2026-12-09.md)
+- [邀请注册说明](docs/invitation-registration.md)
+- [验证运行手册](docs/validation-runbook.md)
 
-普通用户在「获取积分」或「我的账号」查看发码资格及今日余量。累计成功生图消耗满 10 积分后，每个北京时间自然日可生成 1 个当日有效的邀请码。迁移 `0015` 已取消全站每日邀请注册数量上限，注册接口限流仍生效。通过用户邀请码注册并写入密码凭据时，双方各收到 100 积分。
+## 项目文档
 
-并发注册先预留邀请码；验证码、密码或重复邮箱校验失败且未创建账号时释放预留，中断请求的预留 10 分钟后可重试。数据库触发器在创建用户的同一次写入中核销邀请码，用户上的唯一关联防止重复使用。账号已写入但后续认证步骤失败时不会重新开放该码，需由管理员排查该账号。
+- [仓库审计](docs/repository-audit.md)
+- [验收记录](docs/acceptance-2026-11-19.md)
+- [自定义域迁移记录](docs/custom-domain-migration-2026-11-20.json)
 
-用户邀请与站点公告需要迁移 `0012_member_invites_and_announcements.sql`，自助删除历史和当前邀请资格需要 `0013_history_self_delete_and_earned_invites.sql`。应用线上增量迁移前记录 D1 恢复点，核对目标绑定后再发布 Worker。历史邀请制迁移见 [邀请码发布说明](docs/invitation-registration.md)。
+---
 
-## 站点公告与生图通道检测
+<div align="center">
 
-完成 MFA 的管理员可在「站点公告」编辑草稿、发布或下线。每个发布版本首次进入首页时弹窗提醒，关掉后可从首页公告卡再次打开。草稿只在后台可见。
+**Imagenation · 用清晰的工具链，把图像创作带到边缘网络。**
 
-首页「检测生图通道」读取站内调度状态和最近成功出图时间。检测无需登录或消耗积分。点击「填入测试提示词」后，可以走普通生图流程手动提交一张图，按所选模型所示积分结算。
-
-## 账户 MCP 接入
-
-MCP 默认向普通用户开放，无需通行证。登录后可在首页「MCP 接入」复制专属 `/mcp/<userId>` URL、创建或撤销多个命名密钥，并查看额度、日卡到期时间和连接示例。连接使用 Streamable HTTP，密钥放在 `Authorization: Bearer <API_KEY>`，不要拼到 URL 中。完整密钥只在创建时显示一次。
-
-- `list_models` 查看可用模型、尺寸和积分价格，`get_quota` 查看余额、每日额度和日卡。普通用户每账户每天最多 50 张，按北京时间零点重置，所有密钥共享。有效 MCP 日卡解除每日数量限制，生图仍正常扣积分，并保留单用户并发和请求限流。日卡有效时 `daily_limit_exempt=true`，`limit` / `remaining` 为 `null`（不限数量，不表示免费），`daily_limit` 是普通权限基准，`used` 仍记录当日用量。
-- 后台「套餐与兑换码」支持积分包、纯日卡（0 积分、24 小时）及混合套餐；日卡小时数范围 0–8760，积分或时长至少一个大于零。生成卡密时保存权益快照，修改套餐不会改变已生成卡密。核销从当前到期时间与核销时间中的较晚者起顺延；纯日卡不新增积分流水。
-- `generate_image` 提交单张，`batch_generate_images` 提交 1–5 张。批量所需积分和额度在同一个 D1 事务中校验，不足则整批拒绝。每账户一次只能执行一张，批次按输入顺序运行。重试提交时复用相同的 `idempotency_key` 和生图参数。技术失败退回积分及提交当天的额度，内容审核拒绝不退。
-- 用 `get_task` 查询进度。完成后，`get_result` 可在 15 分钟内领取一次内嵌图片，请立即保存。图片不会出现在网页历史中。领取后立即删除，未领取的过期图片由定时任务清理。领取响应在传输中丢失也不能重新领取。
-
-**升级与回退边界：**新规则由增量迁移 `drizzle/0019_mcp_pass_cards_and_50_limit.sql` 启用。应用前必须导出目标 D1 并记录 Time Travel 书签，在本机演练已有套餐、卡密和余额保留，再更新沿用原 D1、私有 R2 和 Scheduler 的 Worker。保留 `MCP_LIMITER`、图片清理 Cron 和全部上游配置，无新增 Secret 或 Durable Object 迁移。若需停用，先在后台关闭 MCP；不要直接回退到不支持日卡的客户端版本或删除 schema。回退前须等待已提交任务结算并核对积分、卡密与临时图片，Time Travel 恢复会覆盖备份之后的业务写入，必须另行确认。
-
-2026 年 12 月 9 日已完成备份、迁移 `0019` 和正式站发布。普通用户无需通行证即可使用 MCP，每日上限 50 张；有效日卡仅解除数量限制，仍按模型价格扣积分。版本、测试及线上只读验收见 [MCP 普通权限与日卡发布记录](docs/mcp-pass-50limit-2026-12-09.md)。
-
-## 验证
-
-```bash
-npm run typecheck
-npm test
-npm run build
-```
-
-运行 `npm run build` 后，用 `npm run test:local` 验证认证、邀请、积分和自助删除。隔离 HTTP 回归使用 Better Auth、D1、Alarm、Mock 通道和 R2，直接用 `npm run test:http` 可运行全部相关用例。
-
-## 运行机制
-
-- 浏览器提交后立即获得 `202` 和任务 ID。D1 写入任务时原子预留可用积分，同一个用户和幂等键只生效一次。成功后这笔预留成为实际消耗。失败状态变更和原路退还在同一次 D1 写入中提交。
-- Durable Object 保存共享组、通道限流、模型缓存及冷却状态，并按模型与尺寸选通道。正在运行的任务使用提交时的 Key 查询。对于可能已送达但未获上游确认的请求，系统结束本站任务并退款，避免自动重发。Cron 每 5 分钟补唤醒调度器。
-- 图片从 MCP 取回并写入私有 R2。图片路由校验账号和有效期。生图历史及图片自任务结束起保留 3 天，历史列表和图片读取即时执行有效期检查，Cron 每 5 分钟分批清理已结束任务、图片、幂等请求及存储预留；进行中任务继续交由调度器结算，积分流水保留。正式桶为 `generations/` 配置 3 天生命周期作为兜底。写入前在 D1 原子预留空间，测试环境的总图片预算为 512 MiB。后台任务统计仅包含当前留存记录。
-- 卡密用 SHA-256 查找，供管理员重新导出的明文用 AES-256-GCM 加密。D1 在核销时将状态、积分余额和流水一起提交。旧部署的积分流水和历史结构通过增量迁移继续保存。
-
-## Cloudflare 部署配置
-
-独立云端测试环境的资源、复验记录与发布命令见 [测试站运维说明](docs/staging-cloudflare.md)。
-
-1. 核对 Cloudflare 目标账号授权与既有 Worker 绑定，保留现有 D1、私有 R2 和 Durable Object；当前测试站使用生成的 `.wrangler/staging.json` 指向原资源。本次域名迁移不新建资源，也不应用 `drizzle/` 迁移。独立 schema 升级须另行审批并先备份。
-2. 每个通道通过 Worker Secrets 提供 `MCP_ENDPOINT_n`、`MCP_TOKEN_n`、`MCP_HOSTS_n`（结果下载的 HTTPS 域名 JSON 数组），最多 5 个。使用 `KEY_CONFIG` 配置通道别名、Secret 引用、独立并发和调用间隔，以 `GROUP_CONFIG` 配置共享额度。默认生产只定义一把 Key，且 `RUN_MODE=live`。共用上游额度时应配置到同一组。先停用旧 Key，等在途任务结束再移除其 Secret。轮换 Key 时使用新 ID 和新的 Secret 引用。
-3. 配置 `ADMIN_SETUP_TOKEN`（随机初始化令牌）、`CARD_ENCRYPTION_KEY`（持久保存的 32 字节随机值，以 Base64 编码）、`BETTER_AUTH_URL`（现有 Worker Secret，正式值为 `https://imagenation.us.ci`），以及可选 `BETTER_AUTH_SECRET`（启用后保持固定）。Secrets 可在 Cloudflare 控制台或通过 `wrangler secret put` 交互设置，不写入普通 `vars` 或版本库。本地模板中的值只用于 Mock。
-4. 更新现有 `imagenation-mcp-test` 时按 [测试站运维说明](docs/staging-cloudflare.md) 执行 `npm run build:staging` 与指定配置的 `wrangler deploy`，保留现有管理员、MFA 和业务资源。默认 `npm run deploy` 现已固定部署到该 Worker，且不自动执行 D1 migrations；本轮实际使用显式等效命令，不执行远程 D1 migrations。历史 schema 升级需单独审批和备份。CSV 的列为 `code,credits,mcp_pass_hours`，实际导入字段按店铺后台要求映射；已有外部 CSV 导入流程需确认兼容新增时长列。
-5. 先用真实通道执行模型发现和少量测试订单，核对真实模型 ID、返回格式、额度、下载域名和 Workers Free 运行数据。独立测试环境已通过单 Key 真实推理与私有图片下载验证。实际店铺导入和正式上线仍需联调。上游仓库当前提交未包含明确的许可证文件，商业发布前需确认使用授权及正式服务条款。
-
-应用使用 Free Plan 可用的 SQLite Durable Objects。Workers Free 的 CPU、请求数、D1、DO 和 R2 约束分别计量，生产预算以实际 Cloudflare 用量和账户配置为准。
-
-2026 年 11 月 20 日已通过 Cloudflare API 为现有 Turnstile Widget 追加 `imagenation.us.ci`，保留 managed 模式和 `signup` action；服务端仍只接受 `BETTER_AUTH_URL` 派生的单一 hostname。旧域的 host-only Cookie 不迁移，进入新域需重新登录，管理员需完成 MFA。旧 `workers.dev` 入口不继承正式域名的 Zone WAF；应用认证与共享限流继续保留。
-
-参考 [Workers 限额](https://developers.cloudflare.com/workers/platform/limits/)、[Durable Objects 计费](https://developers.cloudflare.com/durable-objects/platform/pricing/)。
+</div>
