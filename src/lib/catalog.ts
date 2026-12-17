@@ -2,6 +2,9 @@ export type ModelOption = {
   id: string;
   label: string;
   sizes: string[];
+  modes?: ("t2i" | "edit")[];
+  variants?: string[];
+  max_refs?: number;
   cost: number;
 };
 export const IMAGE_RETENTION_MS = 3 * 24 * 60 * 60 * 1000;

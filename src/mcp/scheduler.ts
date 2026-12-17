@@ -7,6 +7,7 @@ import type { KeyStatus } from "@/lib/scheduler";
 import { configuration } from "./config";
 import { sanitizeJpeg, sanitizePng } from "./image";
 import { McpClient, McpError, type Model } from "./mcp";
+import { referenceMime, resolveReferences } from "./references";
 import { handleRequestQuota } from "./request-gate";
 import type { Env, KeyConfig } from "./types";
 
@@ -21,7 +22,8 @@ export async function claimQueuedTask(
   db: D1Database,
   id: string,
   channel: string,
-  now: number
+  now: number,
+  free = true
 ) {
   const claimed = await db
     .prepare(`UPDATE generation
@@ -30,8 +32,8 @@ export async function claimQueuedTask(
       AND NOT EXISTS (SELECT 1 FROM generation earlier WHERE earlier.user_id=generation.user_id
         AND earlier.status='pending' AND earlier.mcp_batch_index<generation.mcp_batch_index)
       AND (SELECT generation_enabled FROM shop_settings WHERE id=1)=1
-      AND COALESCE((SELECT enabled FROM model_settings WHERE id=generation.model),1)=1`)
-    .bind(channel, now + LEASE_MS, now, id)
+      AND COALESCE((SELECT enabled FROM model_settings WHERE id=generation.model),?)=1`)
+    .bind(channel, now + LEASE_MS, now, id, +free)
     .run();
   return claimed.meta.changes !== 0;
 }
@@ -63,6 +65,10 @@ type Task = {
   prompt: string;
   model: string;
   resolution: string;
+  mode: "edit" | "t2i";
+  variant: string | null;
+  seed: number | null;
+  reference_ids: string;
   credit_cost: number;
   mcp_phase: "queued" | "submitting" | "running" | "storing" | null;
   mcp_key: string | null;
@@ -103,6 +109,9 @@ export class Scheduler {
     )`);
     sql.exec(
       "CREATE TABLE IF NOT EXISTS key_recent_failure(id TEXT PRIMARY KEY, code TEXT NOT NULL, failed_at INTEGER NOT NULL)"
+    );
+    sql.exec(
+      `UPDATE keys SET models='[]',checked_at=0 WHERE EXISTS(SELECT 1 FROM json_each(keys.models) WHERE json_extract(value,'$.free') IS NULL)`
     );
     for (const group of this.config.groups) {
       sql.exec("INSERT OR IGNORE INTO quota_groups(id) VALUES(?)", group.id);
@@ -178,7 +187,10 @@ export class Scheduler {
               const key = this.key(config.id);
               const quota = this.group(group.id);
               const submit = tool === "generate_image";
-              if (key.health === "paused" || (submit && !key.enabled)) {
+              if (
+                key.health === "paused" ||
+                ((submit || tool === "upload_image") && !key.enabled)
+              ) {
                 throw new Deferred(5000);
               }
               const now = Date.now();
@@ -378,8 +390,49 @@ export class Scheduler {
     });
   }
 
+  private async upload(request: Request) {
+    try {
+      const modelId = request.headers.get("X-Model");
+      const config = this.config.keys.find((c) => {
+        const k = this.key(c.id);
+        return (
+          k.enabled &&
+          k.health === "healthy" &&
+          this.channelModels(k).some(
+            (m) =>
+              (!modelId || m.id === modelId) &&
+              m.modes?.includes("edit") &&
+              (modelId || m.free)
+          )
+        );
+      });
+      const user = request.headers.get("X-Owner");
+      if (!(config && user)) {
+        return new Response(null, { status: 400 });
+      }
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      const upstream = await this.client(config).uploadImage(
+        bytes,
+        referenceMime(bytes)
+      );
+      const id = `ref_${crypto.randomUUID()}`;
+      const now = Date.now();
+      const expires = now + 86_400_000;
+      await this.env.DB.prepare(
+        "INSERT INTO mcp_reference_upload(id,user_id,upstream_ref,channel_id,expires_at,created_at) VALUES(?,?,?,?,?,?)"
+      )
+        .bind(id, user, upstream, config.id, expires, now)
+        .run();
+      return Response.json({ expires_at: expires, image: id });
+    } catch {
+      return new Response(null, { status: 503 });
+    }
+  }
   async fetch(request: Request) {
     const { pathname: path, searchParams } = new URL(request.url);
+    if (path === "/upload" && request.method === "POST") {
+      return this.upload(request);
+    }
     if (path === "/request-quota" && request.method === "POST") {
       return handleRequestQuota(request, this.ctx.storage);
     }
@@ -472,7 +525,21 @@ export class Scheduler {
     const db = this.env.DB;
     const now = Date.now();
     // Persist before any network call. A lost response must never cause another submit.
-    if (!(await claimQueuedTask(db, task.id, config.id, now))) {
+    const model = this.channelModels(this.key(config.id)).find(
+      (m) => m.id === task.model
+    );
+    if (
+      !(
+        model &&
+        (await claimQueuedTask(
+          db,
+          task.id,
+          config.id,
+          now,
+          model.free === true
+        ))
+      )
+    ) {
       return;
     }
     task.mcp_phase = "submitting";
@@ -481,10 +548,25 @@ export class Scheduler {
       now,
       config.id
     );
+    const images =
+      task.mode === "edit"
+        ? (
+            await resolveReferences(
+              db,
+              task.user_id,
+              JSON.parse(task.reference_ids),
+              config.id
+            )
+          ).images
+        : undefined;
     const upstream = await this.client(config).submit({
+      images,
+      mode: task.mode,
       model: task.model,
       prompt: task.prompt,
-      size: task.resolution,
+      seed: task.seed ?? undefined,
+      size: task.resolution === "auto" ? undefined : task.resolution,
+      variant: task.variant ?? undefined,
     });
     await db
       .prepare(`UPDATE generation SET mcp_phase='running', mcp_task=?, mcp_due=?, updated_at=?
@@ -715,10 +797,15 @@ export class Scheduler {
         WHERE g.status='pending' AND g.mcp_phase='queued' AND g.mcp_due<=? AND COALESCE(s.enabled,1)=1
           AND NOT EXISTS (SELECT 1 FROM generation earlier WHERE earlier.user_id=g.user_id
             AND earlier.status='pending' AND earlier.mcp_batch_index<g.mcp_batch_index)
-          AND EXISTS(SELECT 1 FROM json_each(?) m, json_each(json_extract(m.value,'$.sizes')) sizes
-            WHERE json_extract(m.value,'$.id')=g.model AND sizes.value=g.resolution)
+          AND (g.reference_channel IS NULL OR g.reference_channel=?)
+          AND EXISTS(SELECT 1 FROM json_each(?) m WHERE json_extract(m.value,'$.id')=g.model
+            AND (s.enabled=1 OR json_extract(m.value,'$.free')=1)
+            AND EXISTS(SELECT 1 FROM json_each(m.value,'$.modes') WHERE value=g.mode)
+            AND (g.variant IS NULL OR EXISTS(SELECT 1 FROM json_each(m.value,'$.variants') WHERE value=g.variant))
+            AND ((g.mode='t2i' AND EXISTS(SELECT 1 FROM json_each(m.value,'$.sizes') WHERE value=g.resolution))
+              OR (g.mode='edit' AND json_array_length(g.reference_ids) BETWEEN 1 AND json_extract(m.value,'$.max_refs'))))
         ORDER BY g.created_at LIMIT 1`)
-        .bind(now, key.models)
+        .bind(now, key.id, key.models)
         .first<Task>();
       if (task) {
         await this.execute(task, config);

@@ -83,6 +83,7 @@ export const users = sqliteTable(
     banned: integer("banned", { mode: "boolean" }).default(false).notNull(),
     bannedAt: integer("banned_at", { mode: "timestamp_ms" }),
     banReason: text("ban_reason"),
+    dailyGenerationLimit: integer("daily_generation_limit"),
     email: text("email").notNull(),
     emailVerified: integer("email_verified", { mode: "boolean" })
       .default(false)
@@ -275,6 +276,20 @@ export const creditEntries = sqliteTable(
  * model is called, so a closed tab, a crash, or a refund all have something to
  * point at. See ADR-0017.
  */
+export const referenceUploads = sqliteTable(
+  "mcp_reference_upload",
+  {
+    channelId: text("channel_id").notNull(),
+    createdAt: integer("created_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    id: text("id").primaryKey(),
+    upstreamRef: text("upstream_ref").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (table) => [index("mcp_reference_expiry").on(table.expiresAt)]
+);
 export const generations = sqliteTable(
   "generation",
   {
@@ -296,10 +311,15 @@ export const generations = sqliteTable(
     }),
     mcpTask: text("mcp_task"),
     mediaType: text("media_type"),
+    mode: text("mode", { enum: ["t2i", "edit"] })
+      .notNull()
+      .default("t2i"),
     model: text("model").notNull(),
     // R2 object key, not an address. See ADR-0013.
     objectKey: text("object_key"),
     prompt: text("prompt").notNull(),
+    referenceChannel: text("reference_channel"),
+    referenceIds: text("reference_ids").notNull().default("[]"),
     // R2 keys of the reference images this generation was given, in order.
     referenceKeys: text("reference_keys", { mode: "json" })
       .$type<string[]>()
@@ -309,6 +329,7 @@ export const generations = sqliteTable(
     resolution: text("resolution").notNull(),
     resultConsumedAt: integer("result_consumed_at", { mode: "timestamp_ms" }),
     resultExpiresAt: integer("result_expires_at", { mode: "timestamp_ms" }),
+    seed: integer("seed"),
     sharePromptVisible: integer("share_prompt_visible", { mode: "boolean" })
       .default(true)
       .notNull(),
@@ -326,6 +347,7 @@ export const generations = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    variant: text("variant"),
     ...timestamps,
   },
   (table) => [

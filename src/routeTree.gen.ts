@@ -30,6 +30,7 @@ import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as AdminTasksRouteImport } from './routes/admin/tasks'
 import { Route as ApiGenerateRouteImport } from './routes/api/generate'
 import { Route as ApiRedeemRouteImport } from './routes/api/redeem'
+import { Route as ApiReferenceUploadRouteImport } from './routes/api/reference-upload'
 import { Route as AuthIndexRouteImport } from './routes/auth/index'
 import { Route as AuthTwoFactorRouteImport } from './routes/auth/two-factor'
 import { Route as ImagesSplatRouteImport } from './routes/images/$'
@@ -147,6 +148,11 @@ const ApiRedeemRoute = ApiRedeemRouteImport.update({
   path: '/api/redeem',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiReferenceUploadRoute = ApiReferenceUploadRouteImport.update({
+  id: '/api/reference-upload',
+  path: '/api/reference-upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthIndexRoute = AuthIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -223,6 +229,7 @@ export interface FileRoutesByFullPath {
   '/admin/tasks': typeof AdminTasksRoute
   '/api/generate': typeof ApiGenerateRoute
   '/api/redeem': typeof ApiRedeemRoute
+  '/api/reference-upload': typeof ApiReferenceUploadRoute
   '/auth/two-factor': typeof AuthTwoFactorRoute
   '/images/$': typeof ImagesSplatRoute
   '/legal/privacy': typeof LegalPrivacyRoute
@@ -254,6 +261,7 @@ export interface FileRoutesByTo {
   '/admin/tasks': typeof AdminTasksRoute
   '/api/generate': typeof ApiGenerateRoute
   '/api/redeem': typeof ApiRedeemRoute
+  '/api/reference-upload': typeof ApiReferenceUploadRoute
   '/auth/two-factor': typeof AuthTwoFactorRoute
   '/images/$': typeof ImagesSplatRoute
   '/legal/privacy': typeof LegalPrivacyRoute
@@ -289,6 +297,7 @@ export interface FileRoutesById {
   '/admin/tasks': typeof AdminTasksRoute
   '/api/generate': typeof ApiGenerateRoute
   '/api/redeem': typeof ApiRedeemRoute
+  '/api/reference-upload': typeof ApiReferenceUploadRoute
   '/auth/two-factor': typeof AuthTwoFactorRoute
   '/images/$': typeof ImagesSplatRoute
   '/legal/privacy': typeof LegalPrivacyRoute
@@ -325,6 +334,7 @@ export interface FileRouteTypes {
     | '/admin/tasks'
     | '/api/generate'
     | '/api/redeem'
+    | '/api/reference-upload'
     | '/auth/two-factor'
     | '/images/$'
     | '/legal/privacy'
@@ -356,6 +366,7 @@ export interface FileRouteTypes {
     | '/admin/tasks'
     | '/api/generate'
     | '/api/redeem'
+    | '/api/reference-upload'
     | '/auth/two-factor'
     | '/images/$'
     | '/legal/privacy'
@@ -390,6 +401,7 @@ export interface FileRouteTypes {
     | '/admin/tasks'
     | '/api/generate'
     | '/api/redeem'
+    | '/api/reference-upload'
     | '/auth/two-factor'
     | '/images/$'
     | '/legal/privacy'
@@ -416,6 +428,7 @@ export interface RootRouteChildren {
   ShopRoute: typeof ShopRoute
   ApiGenerateRoute: typeof ApiGenerateRoute
   ApiRedeemRoute: typeof ApiRedeemRoute
+  ApiReferenceUploadRoute: typeof ApiReferenceUploadRoute
   ImagesSplatRoute: typeof ImagesSplatRoute
   LegalPrivacyRoute: typeof LegalPrivacyRoute
   LegalRefundRoute: typeof LegalRefundRoute
@@ -575,6 +588,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRedeemRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/reference-upload': {
+      id: '/api/reference-upload'
+      path: '/api/reference-upload'
+      fullPath: '/api/reference-upload'
+      preLoaderRoute: typeof ApiReferenceUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth/': {
       id: '/auth/'
       path: '/'
@@ -719,6 +739,7 @@ const rootRouteChildren: RootRouteChildren = {
   ShopRoute: ShopRoute,
   ApiGenerateRoute: ApiGenerateRoute,
   ApiRedeemRoute: ApiRedeemRoute,
+  ApiReferenceUploadRoute: ApiReferenceUploadRoute,
   ImagesSplatRoute: ImagesSplatRoute,
   LegalPrivacyRoute: LegalPrivacyRoute,
   LegalRefundRoute: LegalRefundRoute,

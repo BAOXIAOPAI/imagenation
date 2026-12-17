@@ -90,7 +90,10 @@ function ModelRow({
           {model.enabled ? availability : "已停用"}
         </Badge>
         <p className="break-all text-xs text-muted-foreground">
-          {model.id} · {model.sizes.join(" / ") || "暂无尺寸"}
+          {model.paid === true && (
+            <strong className="text-amber-600">付费云端（默认停用） · </strong>
+          )}
+          {model.id} · {model.sizes.join(" / ") || "无固定尺寸"}
         </p>
       </div>
       <label className="grid gap-2 text-sm" htmlFor={`model-label-${model.id}`}>

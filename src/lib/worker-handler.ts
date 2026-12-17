@@ -27,6 +27,13 @@ export default {
         }
       })
     );
+    context.waitUntil(
+      _env.DB.prepare(
+        "DELETE FROM mcp_reference_upload WHERE id IN (SELECT id FROM mcp_reference_upload WHERE expires_at<=? LIMIT 500)"
+      )
+        .bind(Date.now())
+        .run()
+    );
     context.waitUntil(sweepExpiredImages());
     context.waitUntil(emitOperationalAlerts());
   },

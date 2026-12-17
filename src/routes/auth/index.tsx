@@ -26,6 +26,9 @@ import {
 
 type Mode = "sign-in" | "sign-up";
 
+const BS_DEMO_EMAIL = "review@imagenation.us.ci";
+const BS_DEMO_PASSWORD = "SUDA_BS";
+
 type TurnstileApi = {
   render: (
     element: HTMLElement,
@@ -143,6 +146,62 @@ function InvitationField({
   );
 }
 
+function DemoAccountHint({
+  onUseDemo,
+  visible,
+}: {
+  onUseDemo: () => void;
+  visible: boolean;
+}) {
+  if (!visible) {
+    return null;
+  }
+  return (
+    <p className="mt-3 text-center text-muted-foreground text-xs">
+      <button
+        className="underline underline-offset-4 transition-colors hover:text-foreground"
+        onClick={onUseDemo}
+        type="button"
+      >
+        BS 课程可使用指定账号体验
+      </button>
+    </p>
+  );
+}
+
+function ZenshiLoginCard({
+  disabled,
+  loading,
+  onLogin,
+  visible,
+}: {
+  disabled: boolean;
+  loading: boolean;
+  onLogin: () => void;
+  visible: boolean;
+}) {
+  if (!visible) {
+    return null;
+  }
+  return (
+    <section className="mt-6 rounded-3xl border border-border/80 bg-muted/25 p-5">
+      <Button
+        className="min-h-11 w-full rounded-full"
+        disabled={disabled}
+        onClick={onLogin}
+        type="button"
+        variant="outline"
+      >
+        {loading ? <Spinner data-icon="inline-start" /> : null}
+        使用 Zenshi 登录
+      </Button>
+      <p className="mt-2.5 text-center text-muted-foreground text-xs leading-5">
+        仅限 Zenshi 高级用户 · 与本站邮箱账号相互独立
+      </p>
+    </section>
+  );
+}
+
 function AuthPage() {
   const { requireInvitation, turnstileSiteKey, zenshiOAuthEnabled } =
     Route.useLoaderData();
@@ -152,6 +211,8 @@ function AuthPage() {
   const [mode, setMode] = useState<Mode>(
     next === "/admin" ? "sign-in" : "sign-up"
   );
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState(() => oauthErrorMessage(oauthErrorParam));
   const [oauthSubmitting, setOauthSubmitting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -216,8 +277,6 @@ function AuthPage() {
     setSubmitting(true);
 
     const form = new FormData(event.currentTarget);
-    const email = String(form.get("email") ?? "");
-    const password = String(form.get("password") ?? "");
     const invitationCode = String(form.get("invitationCode") ?? "").trim();
 
     const isSignup = mode === "sign-up";
@@ -337,23 +396,12 @@ function AuthPage() {
           : "登录后继续创作，查看你的图片和积分。"}
       </p>
 
-      {zenshiOAuthEnabled && next !== "/admin" ? (
-        <section className="mt-6 rounded-3xl border border-border/80 bg-muted/25 p-5">
-          <Button
-            className="min-h-11 w-full rounded-full"
-            disabled={oauthSubmitting || submitting}
-            onClick={startZenshiLogin}
-            type="button"
-            variant="outline"
-          >
-            {oauthSubmitting ? <Spinner data-icon="inline-start" /> : null}
-            使用 Zenshi 登录
-          </Button>
-          <p className="mt-2.5 text-center text-muted-foreground text-xs leading-5">
-            仅限 Zenshi 高级用户 · 与本站邮箱账号相互独立
-          </p>
-        </section>
-      ) : null}
+      <ZenshiLoginCard
+        disabled={oauthSubmitting || submitting}
+        loading={oauthSubmitting}
+        onLogin={startZenshiLogin}
+        visible={zenshiOAuthEnabled && next !== "/admin"}
+      />
 
       <ToggleGroup
         aria-label="登录或注册"
@@ -385,6 +433,17 @@ function AuthPage() {
           登录
         </ToggleGroupItem>
       </ToggleGroup>
+
+      <DemoAccountHint
+        onUseDemo={() => {
+          setMode("sign-in");
+          setEmail(BS_DEMO_EMAIL);
+          setPassword(BS_DEMO_PASSWORD);
+          setError("");
+          setTurnstileToken("");
+        }}
+        visible={mode === "sign-up" && next !== "/admin"}
+      />
 
       <form className="mt-8" method="post" onSubmit={submit}>
         <FieldGroup>
@@ -434,8 +493,10 @@ function AuthPage() {
               autoComplete="email"
               id="auth-email"
               name="email"
+              onChange={(event) => setEmail(event.target.value)}
               required
               type="email"
+              value={email}
             />
           </Field>
           <Field>
@@ -445,10 +506,12 @@ function AuthPage() {
                 mode === "sign-up" ? "new-password" : "current-password"
               }
               id="auth-password"
-              minLength={8}
+              minLength={mode === "sign-up" ? 8 : undefined}
               name="password"
+              onChange={(event) => setPassword(event.target.value)}
               required
               type="password"
+              value={password}
             />
             {mode === "sign-up" ? (
               <FieldDescription>密码至少 8 位。</FieldDescription>

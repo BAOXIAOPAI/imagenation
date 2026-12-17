@@ -23,6 +23,17 @@ export const MOCK_MODELS: Model[] = [
     label: "动漫插画",
     sizes: ["1024x1024", "1216x832"],
   },
+  {
+    id: "qwen21",
+    label: "Qwen",
+    max_refs: 4,
+    modes: ["t2i", "edit"],
+    sizes: ["832x832", "1024x1024"],
+    variants: ["turbo"],
+  },
+  { id: "h3img", label: "H3", max_refs: 16, modes: ["edit"], sizes: [] },
+  { free: false, id: "mock-paid", label: "Paid", sizes: ["1024x1024"] },
+  { id: "mock-video", kind: "video", label: "Video", sizes: ["1024x1024"] },
 ];
 type Failure =
   | "auth"
@@ -235,18 +246,38 @@ export function createMockTransport(
     if (tool === "list_models") {
       result = textResult({
         models: key.models.map((model) => ({
-          ...model,
           free: true,
           modes: ["t2i"],
+          ...model,
         })),
       });
+    } else if (tool === "upload_image") {
+      result =
+        typeof args.data_url === "string" &&
+        args.data_url.startsWith("data:image/")
+          ? textResult({
+              image_id: `up_${keyId}_${crypto.randomUUID()}`,
+              url: "private-link",
+            })
+          : errorResult(400);
     } else if (tool === "generate_image") {
       const model = key.models.find((candidate) => candidate.id === args.model);
       if (
         typeof args.prompt !== "string" ||
         !args.prompt.trim() ||
         !model ||
-        !model.sizes.includes(String(args.size))
+        (args.variant !== undefined &&
+          !model.variants?.includes(String(args.variant))) ||
+        (args.seed !== undefined && !Number.isSafeInteger(args.seed)) ||
+        (args.mode === "edit"
+          ? !(
+              model.modes?.includes("edit") &&
+              Array.isArray(args.images) &&
+              args.images.length
+            ) ||
+            args.images.length > (model.max_refs ?? 0) ||
+            args.images.some((x) => !String(x).startsWith(`up_${keyId}_`))
+          : !model.sizes.includes(String(args.size)))
       ) {
         result = errorResult(400);
       } else if (args.prompt.includes("[auth]")) {

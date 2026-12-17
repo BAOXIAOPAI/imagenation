@@ -331,7 +331,7 @@ export function HomeNotices({
   }
 
   return (
-    <section aria-label="工作台状态与快捷入口" className="mt-auto pt-2">
+    <section aria-label="工作台状态与快捷入口" className="pt-2">
       <div className="divide-y divide-border/70 rounded-2xl border border-border/80 bg-muted/25">
         <CheckInRow
           checkInError={checkInError}

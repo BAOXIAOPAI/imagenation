@@ -181,8 +181,7 @@ async function main() {
   );
   const ready = selected.flatMap((style) => {
     const model = models.find((option) => option.id === style.id);
-    const candidates =
-      style.id === "recipe_c" ? [SIZE, RECIPE_C_SQUARE_SIZE] : [SIZE];
+    const candidates = [SIZE, RECIPE_C_SQUARE_SIZE];
     const size = candidates.find((candidate) =>
       model?.sizes.includes(candidate)
     );

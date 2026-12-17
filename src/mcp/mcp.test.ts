@@ -38,7 +38,15 @@ it("binds the runtime fetch function with its global receiver", async () => {
     }
   );
   expect(await client().listModels()).toEqual([
-    { id: "test-model", label: "Test model", sizes: ["832x832"] },
+    {
+      free: true,
+      id: "test-model",
+      label: "test-model",
+      max_refs: 0,
+      modes: ["t2i"],
+      sizes: ["832x832"],
+      variants: [],
+    },
   ]);
 });
 

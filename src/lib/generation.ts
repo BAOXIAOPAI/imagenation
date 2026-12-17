@@ -13,6 +13,11 @@ import {
 } from "@/lib/errors";
 import { createId } from "@/lib/ids";
 import { getMcpQuotaSummary } from "@/lib/mcp-access";
+import {
+  generationOptions,
+  imagesOf,
+  matchesModel,
+} from "@/lib/reference-upload";
 import { availableModels } from "@/lib/scheduler";
 import { shopSettings } from "@/lib/shop";
 import { type GenerateInput, generateSchema } from "@/lib/validation";
@@ -23,7 +28,21 @@ export const MCP_BATCH_LIMIT = 5;
 export type GenerationRow = typeof generations.$inferSelect;
 
 function parameters(request: GenerateInput) {
-  return [request.model, request.size, request.prompt];
+  const params = [request.model, request.size ?? "auto", request.prompt];
+  if (
+    request.mode === "edit" ||
+    request.seed !== undefined ||
+    request.variant ||
+    imagesOf(request).length
+  ) {
+    params.push(
+      request.mode ?? "t2i",
+      request.variant ?? "",
+      String(request.seed ?? ""),
+      ...imagesOf(request)
+    );
+  }
+  return params;
 }
 
 async function fingerprint(parametersToHash: string[] | string[][]) {
@@ -34,6 +53,10 @@ async function fingerprint(parametersToHash: string[] | string[][]) {
   ).join("");
 }
 
+function sizeFields(input: GenerateInput) {
+  const size = input.size ?? "auto";
+  return { aspectRatio: aspectRatio(size), resolution: size };
+}
 function aspectRatio(size: string) {
   const [width, height] = size.split("x").map(Number);
   if (!(width && height)) {
@@ -45,6 +68,33 @@ function aspectRatio(size: string) {
     [a, b] = [b, a % b];
   }
   return `${width / a}:${height / a}`;
+}
+
+function webSubmissionError(error: unknown): unknown {
+  const message =
+    error instanceof Error ? `${error.message} ${error.cause}` : String(error);
+  if (message.includes("user_daily_generation_limit")) {
+    return new RateLimitError("今日生图次数已达上限，请明天再试。", {
+      cause: error,
+    });
+  }
+  if (message.includes("user_banned")) {
+    return new ConflictError("此账号已被封禁，请联系站长。", { cause: error });
+  }
+  if (message.includes("credit_account_balance_not_negative")) {
+    return new InsufficientCreditsError("积分不足，请前往「获取积分」。", {
+      cause: error,
+    });
+  }
+  if (
+    message.includes("generation_one_pending_per_user") ||
+    message.includes("generation.user_id")
+  ) {
+    return new ConflictError("已有一个生图任务，请等待完成。", {
+      cause: error,
+    });
+  }
+  return error;
 }
 
 export async function startGeneration({
@@ -98,8 +148,8 @@ export async function startGeneration({
   if (!settings.generation_enabled) {
     throw new ConflictError("生图暂时关闭，请稍后再试。");
   }
-  const model = (await availableModels()).find(
-    (item) => item.id === request.model && item.sizes.includes(request.size)
+  const model = (await availableModels()).find((item) =>
+    matchesModel(item, request)
   );
   if (!model) {
     throw new InvalidRequestError("该模型或尺寸暂不可用，请刷新后重试。");
@@ -125,14 +175,14 @@ export async function startGeneration({
   try {
     await runBatch([
       db.insert(generations).values({
-        aspectRatio: aspectRatio(request.size),
+        ...(await generationOptions(userId, request)),
+        ...sizeFields(request),
         creditCost,
         id: generationId,
         mcpDue: Date.now(),
         mcpPhase: "queued",
         model: model.id,
         prompt: request.prompt,
-        resolution: request.size,
         status: "pending",
         userId,
       }),
@@ -146,27 +196,7 @@ export async function startGeneration({
     if (raced) {
       return raced;
     }
-    const message =
-      error instanceof Error
-        ? `${error.message} ${error.cause}`
-        : String(error);
-    if (message.includes("user_banned")) {
-      throw new ConflictError("此账号已被封禁，请联系站长。", { cause: error });
-    }
-    if (message.includes("credit_account_balance_not_negative")) {
-      throw new InsufficientCreditsError("积分不足，请前往「获取积分」。", {
-        cause: error,
-      });
-    }
-    if (
-      message.includes("generation_one_pending_per_user") ||
-      message.includes("generation.user_id")
-    ) {
-      throw new ConflictError("已有一个生图任务，请等待完成。", {
-        cause: error,
-      });
-    }
-    throw error;
+    throw webSubmissionError(error);
   }
   const row = await db.query.generations.findFirst({
     where: eq(generations.id, generationId),
@@ -187,6 +217,9 @@ function mcpSubmissionError(error: unknown): Error {
     message.includes("user_banned")
   ) {
     return denied();
+  }
+  if (message.includes("user_daily_generation_limit")) {
+    return new RateLimitError("今日生图次数已达上限，请明天再试。");
   }
   if (message.includes("mcp_daily_limit")) {
     return new RateLimitError("今日 MCP 生图额度不足。");
@@ -284,9 +317,7 @@ export async function startMcpGenerations({
   }
   const models = await availableModels();
   const pricedInputs = inputs.map((input) => {
-    const model = models.find(
-      (item) => item.id === input.model && item.sizes.includes(input.size)
-    );
+    const model = models.find((item) => matchesModel(item, input));
     if (!model) {
       throw new InvalidRequestError("该模型或尺寸暂不可用，请刷新后重试。");
     }
@@ -298,51 +329,56 @@ export async function startMcpGenerations({
     0
   );
   const batchId = createId();
-  const createdAt = new Date();
-  const statements = pricedInputs.flatMap(({ input, model }, index) => {
-    const id = createId();
-    return [
-      db.insert(generations).values({
-        aspectRatio: aspectRatio(input.size),
-        createdAt,
-        creditCost: model.cost,
-        id,
-        mcpBatchId: batchId,
-        mcpBatchIndex: index,
-        mcpClientKeyId: keyId,
-        mcpDue: createdAt.getTime(),
-        mcpPhase: "queued",
-        model: input.model,
-        prompt: input.prompt,
-        resolution: input.size,
-        source: "mcp",
-        status: "pending",
-        userId,
-      }),
-      db.insert(generationRequests).values({
-        fingerprint: hash,
-        generationId: id,
-        id: keys[index],
-        userId,
-      }),
-      ...ledgerStatements({
-        delta: -model.cost,
-        note: "MCP 生图预留积分",
-        reason: "spend",
-        refId: id,
-        refType: "generation",
-        userId,
-      }),
-    ];
-  });
   try {
-    const quota = await getMcpQuotaSummary(env.DB, userId, createdAt.getTime());
+    const quota = await getMcpQuotaSummary(env.DB, userId);
     if (quota.balance < totalCost) {
       throw new InsufficientCreditsError("积分不足，请前往「获取积分」。");
     }
     if (quota.remaining !== null && quota.remaining < inputs.length) {
       throw new RateLimitError("今日 MCP 生图额度不足。");
     }
+    const options: Awaited<ReturnType<typeof generationOptions>>[] = [];
+    for (const input of inputs) {
+      // biome-ignore lint/performance/noAwaitInLoops: Serialize inline uploads to bound memory.
+      options.push(await generationOptions(userId, input, true));
+    }
+    const createdAt = new Date();
+    const statements = pricedInputs.flatMap(({ input, model }, index) => {
+      const id = createId();
+      return [
+        db.insert(generations).values({
+          ...options[index],
+          ...sizeFields(input),
+          createdAt,
+          creditCost: model.cost,
+          id,
+          mcpBatchId: batchId,
+          mcpBatchIndex: index,
+          mcpClientKeyId: keyId,
+          mcpDue: createdAt.getTime(),
+          mcpPhase: "queued",
+          model: input.model,
+          prompt: input.prompt,
+          source: "mcp",
+          status: "pending",
+          userId,
+        }),
+        db.insert(generationRequests).values({
+          fingerprint: hash,
+          generationId: id,
+          id: keys[index],
+          userId,
+        }),
+        ...ledgerStatements({
+          delta: -model.cost,
+          note: "MCP 生图预留积分",
+          reason: "spend",
+          refId: id,
+          refType: "generation",
+          userId,
+        }),
+      ];
+    });
     // Preflight is advisory: the admission trigger rechecks live quota/access,
     // and every full-price ledger decrement shares the balance CHECK and the
     // same transaction. A stale read cannot partially admit or overspend a batch.

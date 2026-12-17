@@ -59,6 +59,7 @@ function connectionGuide(url: string, quota: AccountMcp["quota"]) {
     "<你的API_KEY> 是占位符，我会在可信客户端的密钥设置中自行替换。不要让我把真实密钥发到聊天里，也不要把它写入 URL 或输出到日志。",
     "连接后只调用 get_quota 查看积分余额、MCP 日卡及今日额度：daily_limit 为普通权限每日上限，daily_limit_exempt=true 表示日卡免除每日限制，此时 limit 和 remaining 均为 null，不代表积分免费。再调用 list_models 列出可用模型、尺寸和积分价格。验证连接时不要生图。",
     "需要生图时先让我确认提示词、模型、尺寸、张数和积分总价。单张用 generate_image（model、size、prompt），批量用 batch_generate_images（images 数组，1–5 张，按顺序执行）。重试提交要复用同一 idempotency_key 和相同参数。",
+    "请先看 list_models 的 modes、max_refs 和 variants。改图用 mode=edit，先用 upload_image 上传 base64 或 data_url（PNG/JPG/WebP，每张最多 8 MB），将返回的本站 image 编号填入 image 或 images，24 小时有效，不占本站 R2。也可直接传 base64 或 data_url。多张大图请逐张上传。批量时每个任务单独填写。qwen21 最多 4 图，可选 variant=turbo（快速 8 步）和整数 seed。h3img 只支持改图，最多 16 图，可省略 size。提示词用 <image1>、<image2> 指代。",
     `用 get_task 按 task_id 查询进度；状态为 done 后，用 get_result 领取并立即保存图片。${resultPolicy}`,
     `${accessStatus(quota)}。${passPolicy(quota.dailyLimit)}普通权限按北京时间零点重置，同一账号的所有密钥共享。日卡期间的用量也会记录；到期后恢复普通额度限制，若当日已用达到上限，需等待次日或续卡。技术失败退回积分与提交当天额度，内容审核拒绝不退。`,
     "我的画图需求是：【在这里填写画面内容、风格、尺寸与张数】。若尚未填写，请先询问我，不要擅自提交。若当前助手不能配置远程 MCP 或自定义 Header，请明确说明限制并指导我在支持的客户端配置，不能声称已连接。",
@@ -149,7 +150,7 @@ function ConnectionSteps({ url, quota }: Pick<AccountMcp, "url" | "quota">) {
         <CopyButton label="复制 AI 接入提示词" value={prompt} />
         <details>
           <summary className="cursor-pointer font-medium">
-            查看提示词与六个工具的用法
+            查看提示词与七个工具的用法
           </summary>
           <pre className="mt-2 whitespace-pre-wrap break-words rounded-xl bg-muted p-3 text-xs leading-relaxed">
             {prompt}

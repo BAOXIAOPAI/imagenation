@@ -110,7 +110,7 @@ it("requires confirmation before revoking the selected key", async () => {
   expect(revokeKey).toHaveBeenCalledWith({ data: { keyId: key.id } });
 });
 
-it("presents three compact steps with all six server tools and actual account policy", () => {
+it("presents three compact steps with all seven server tools and actual account policy", () => {
   const { container } = render(createElement(AccountMcpPanel, { account }));
   expect(
     screen.getAllByRole("heading", { level: 3 }).map((node) => node.textContent)
@@ -120,7 +120,7 @@ it("presents three compact steps with all six server tools and actual account po
     "第三步 · 把接入提示词交给 AI",
   ]);
   expect(container.querySelectorAll("details[open]").length).toBe(0);
-  expect(publicToolList).toHaveLength(6);
+  expect(publicToolList).toHaveLength(7);
   for (const { name } of publicToolList) {
     expect(container.textContent).toContain(name);
   }

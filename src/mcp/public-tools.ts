@@ -2,11 +2,12 @@ import { z } from "zod";
 import { generateSchema } from "@/lib/validation";
 
 // Model labels and free-form strings from discovery are not public metadata.
-const modelId = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
+const modelId = z
+  .string()
+  .max(160)
+  .regex(/^[\w-]+(?:\.\d+[\w-]*)*$/);
 const imageSizePattern = /^\d{2,5}x\d{2,5}$/;
-const image = generateSchema
-  .extend({ mode: z.literal("t2i").optional(), model: modelId })
-  .strict();
+const image = generateSchema.extend({ model: modelId }).strict();
 const idempotency = z
   .string()
   .regex(/^[\w-]{8,100}$/)
@@ -25,7 +26,7 @@ export const tools = {
   },
   generate_image: {
     description:
-      "Submit one paid image. Reuse idempotency_key on retry. wait_seconds waits for status, never consumes the image.",
+      "Submit one paid image. Use size for t2i. For mode=edit pass image or images (reference IDs, base64 or data URLs), up to max_refs. Optional variant (e.g. turbo), seed. Reuse idempotency_key on retry. wait_seconds waits for status, never consumes the image.",
     schema: image.extend({
       idempotency_key: idempotency,
       wait_seconds: z.number().int().min(0).max(20).optional(),
@@ -47,8 +48,19 @@ export const tools = {
   },
   list_models: {
     description:
-      "List available text-to-image models, sizes and prices in site credits.",
+      "List enabled models, modes, max_refs, variants, sizes and credit prices.",
     schema: empty,
+  },
+  upload_image: {
+    description:
+      "Upload one PNG/JPEG/WebP up to 8 MiB using base64 or data_url. Reuse the returned account-bound image ID for 24 hours.",
+    schema: z
+      .strictObject({
+        base64: z.string().optional(),
+        data_url: z.string().optional(),
+        model: modelId.optional(),
+      })
+      .refine((v) => !!v.base64 !== !!v.data_url),
   },
 };
 
@@ -61,14 +73,23 @@ export const publicToolList = Object.entries(tools).map(
 );
 
 export function publicModels(
-  models: { id: string; sizes: string[]; cost: number }[]
+  models: {
+    id: string;
+    sizes: string[];
+    cost: number;
+    modes?: string[];
+    variants?: string[];
+    max_refs?: number;
+  }[]
 ) {
   return models
     .filter((model) => modelId.safeParse(model.id).success)
-    .map(({ id, sizes, cost }) => ({
+    .map(({ id, sizes, cost, modes, max_refs, variants }) => ({
       cost,
       id,
-      modes: ["t2i"],
+      max_refs: max_refs ?? 0,
+      modes: modes ?? ["t2i"],
       sizes: sizes.filter((size) => imageSizePattern.test(size)),
+      variants: variants ?? [],
     }));
 }

@@ -305,10 +305,13 @@ export const listModelsForAdmin = createServerFn({ method: "GET" }).handler(
     return [...new Set([...keys.keys(), ...settings.keys()])].map((id) => ({
       available: active.has(id),
       cost: settings.get(id)?.cost ?? 2,
-      enabled: settings.get(id)?.enabled !== 0,
+      enabled: settings.has(id)
+        ? settings.get(id)?.enabled === 1
+        : keys.get(id)?.free === true,
       id,
       label:
         settings.get(id)?.label ?? modelLabels[id] ?? keys.get(id)?.label ?? id,
+      paid: keys.get(id)?.free === false,
       sizes: keys.get(id)?.sizes ?? [],
     }));
   }

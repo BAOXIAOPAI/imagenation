@@ -1,17 +1,76 @@
+import { Buffer } from "node:buffer";
+
 const RETRY_SECONDS_PATTERN = /^\d+$/;
 const SSE_LINE_PATTERN = /\r?\n/;
 const SSE_LEADING_SPACE_PATTERN = /^ /;
 const SSE_BOUNDARY_PATTERN = /\r?\n\r?\n/;
 /** Server-only Streamable HTTP MCP client. Never serialize configuration or upstream errors. */
 export interface Model {
+  free?: boolean;
   id: string;
+  kind?: string;
   label: string;
+  max_refs?: number;
+  modes?: ("t2i" | "edit")[];
   sizes: string[];
+  variants?: string[];
+}
+const modelPattern = /^[\w-]+(?:\.\d+[\w-]*)*$/;
+const variantPattern = /^[\w-]{1,64}$/;
+const referencePattern = /^up_[\w-]{1,120}$/;
+const sizePattern = /^\d{2,5}x\d{2,5}$/;
+export function parseModel(model: Record<string, unknown>): Model[] {
+  if (
+    model.kind === "video" ||
+    typeof model.id !== "string" ||
+    model.id.length > 160 ||
+    !modelPattern.test(model.id)
+  ) {
+    return [];
+  }
+  const sizes = Array.isArray(model.sizes)
+    ? model.sizes.filter(
+        (size): size is string =>
+          typeof size === "string" && sizePattern.test(size)
+      )
+    : [];
+  const advertised = model.modes === undefined ? ["t2i"] : model.modes;
+  const modes = (Array.isArray(advertised) ? advertised : []).filter(
+    (m): m is "edit" | "t2i" =>
+      m === "edit" || (m === "t2i" && sizes.length > 0)
+  );
+  if (!modes.length) {
+    return [];
+  }
+  const variants = Array.isArray(model.variants)
+    ? model.variants
+    : Object.keys(object(model.variants) ? model.variants : {});
+  const refs =
+    typeof model.max_refs === "number" && Number.isInteger(model.max_refs)
+      ? model.max_refs
+      : 1;
+  return [
+    {
+      free: model.free !== false,
+      id: model.id,
+      label: model.id,
+      max_refs: modes.includes("edit") ? Math.max(0, Math.min(16, refs)) : 0,
+      modes,
+      sizes,
+      variants: variants.filter(
+        (v): v is string => typeof v === "string" && variantPattern.test(v)
+      ),
+    },
+  ];
 }
 export interface GenerationInput {
+  images?: string[];
+  mode?: "edit" | "t2i";
   model: string;
   prompt: string;
-  size: string;
+  seed?: number;
+  size?: string;
+  variant?: string;
 }
 export interface TaskStatus {
   id: string;
@@ -528,25 +587,21 @@ export class McpClient {
     if (!Array.isArray(data.models)) {
       throw new McpError("protocol");
     }
-    return data.models
-      .filter(object)
-      .filter(
-        (model) => !Array.isArray(model.modes) || model.modes.includes("t2i")
-      )
-      .map((model) => {
-        if (
-          typeof model.id !== "string" ||
-          !Array.isArray(model.sizes) ||
-          !model.sizes.every((size) => typeof size === "string")
-        ) {
-          throw new McpError("protocol");
-        }
-        const fallbackLabel =
-          typeof model.name === "string" ? model.name : model.id;
-        const label =
-          typeof model.label === "string" ? model.label : fallbackLabel;
-        return { id: model.id, label, sizes: model.sizes };
-      });
+    return data.models.filter(object).flatMap(parseModel);
+  }
+  async uploadImage(bytes: Uint8Array, mimeType: string) {
+    const data = payload(
+      await this.call("upload_image", {
+        data_url: `data:${mimeType};base64,${Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("base64")}`,
+      })
+    );
+    const ref = Object.values(data).find(
+      (v): v is string => typeof v === "string" && referencePattern.test(v)
+    );
+    if (!ref) {
+      throw new McpError("protocol");
+    }
+    return ref;
   }
   async submit(
     input: GenerationInput,
@@ -557,7 +612,7 @@ export class McpClient {
       const data = payload(
         await this.call(
           "generate_image",
-          { ...input, mode: "t2i", wait_seconds: 0 },
+          { ...input, mode: input.mode ?? "t2i", wait_seconds: 0 },
           () => {
             authorizeDispatch?.();
             sent = true;

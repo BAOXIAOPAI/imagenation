@@ -50,8 +50,32 @@ export function mergeModels(models: Model[]) {
     const sizes = [
       ...new Set([...(merged.get(model.id)?.sizes ?? []), ...model.sizes]),
     ].filter((size) => IMAGE_SIZE_PATTERN.test(size));
-    if (sizes.length) {
-      merged.set(model.id, { ...model, sizes });
+    if (
+      model.kind === "video" ||
+      (model.modes && !model.modes.some((m) => m === "edit" || m === "t2i"))
+    ) {
+      continue;
+    }
+    const previous = merged.get(model.id);
+    if (sizes.length || model.modes?.includes("edit")) {
+      merged.set(model.id, {
+        ...model,
+        free: previous?.free !== false && model.free !== false,
+        max_refs: Math.max(previous?.max_refs ?? 0, model.max_refs ?? 0),
+        modes: [
+          ...new Set([
+            ...(previous?.modes ?? []),
+            ...(model.modes ?? ["t2i" as const]),
+          ]),
+        ],
+        sizes,
+        variants: [
+          ...new Set([
+            ...(previous?.variants ?? []),
+            ...(model.variants ?? []),
+          ]),
+        ],
+      });
     }
   }
   return [...merged.values()];
@@ -79,14 +103,21 @@ export async function availableModels(options?: {
     modelSettings(),
   ]);
   return models
-    .filter((model) => settings.get(model.id)?.enabled !== 0)
+    .filter(
+      (model) =>
+        settings.get(model.id)?.enabled === 1 ||
+        (model.free !== false && !settings.has(model.id))
+    )
     .map((model) => {
       const config = settings.get(model.id);
       return {
         cost: config?.cost ?? 2,
         id: model.id,
         label: config?.label ?? modelLabels[model.id] ?? model.label,
+        max_refs: model.max_refs,
+        modes: model.modes,
         sizes: model.sizes,
+        variants: model.variants,
       };
     });
 }

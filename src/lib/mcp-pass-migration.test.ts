@@ -14,11 +14,11 @@ it("upgrades populated card tables without losing references, redemption state, 
   try {
     const db = await worker.getD1Database("DB");
     const migrations = await readD1Migrations(resolve("drizzle"));
-    const latest = migrations.at(-1);
+    const latest = migrations.find((m) => m.name.startsWith("0019_"));
     if (!latest?.name.includes("0019_mcp_pass_cards_and_50_limit")) {
-      throw new Error("Expected the pass migration as the latest migration");
+      throw new Error("Expected the pass migration");
     }
-    for (const migration of migrations.slice(0, -1)) {
+    for (const migration of migrations.slice(0, migrations.indexOf(latest))) {
       // biome-ignore lint/performance/noAwaitInLoops: Migrations depend on the preceding schema.
       await db.batch(migration.queries.map((query) => db.prepare(query)));
     }

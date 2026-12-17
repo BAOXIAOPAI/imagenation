@@ -8,6 +8,10 @@ import {
 import { HomeNotices } from "@/components/home-notices";
 import { HomeTools } from "@/components/home-tools";
 import { PromptStudio } from "@/components/prompt-studio";
+import {
+  type EditOptions,
+  ReferenceOptions,
+} from "@/components/reference-options";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import {
@@ -33,7 +37,10 @@ import { Textarea } from "@/components/ui/textarea";
 import type { ModelOption } from "@/lib/catalog";
 import { formatMoment, taskStatus } from "@/lib/format";
 import type { GenerationView } from "@/lib/generation.functions";
-import { STYLE_PREVIEW_PROMPT } from "@/lib/generation-styles";
+import {
+  prefersEnglishPrompt,
+  STYLE_PREVIEW_PROMPT,
+} from "@/lib/generation-styles";
 import type { BrowserByokConfig } from "@/lib/prompt-engine/browser-byok";
 import type { PublishedAnnouncement } from "@/lib/site-announcement.functions";
 import { cn } from "@/lib/utils";
@@ -52,6 +59,53 @@ type ImageGeneratorProps = {
   promptStudioBeta: boolean;
 };
 type PendingRequest = { key: string; body: GenerateInput };
+function selectedOptions(
+  model: ModelOption | undefined,
+  preferredMode: "t2i" | "edit",
+  preferredSize: string
+) {
+  const { modes = ["t2i"], sizes }: Pick<ModelOption, "modes" | "sizes"> =
+    model ?? { sizes: [] };
+  const mode = modes.includes(preferredMode) ? preferredMode : modes[0];
+  const fallback = mode === "edit" ? "auto" : "";
+  const size = sizes.includes(preferredSize)
+    ? preferredSize
+    : (sizes[0] ?? fallback);
+  return { mode, size };
+}
+function optionsReady(
+  model: ModelOption | undefined,
+  mode: string,
+  options: EditOptions,
+  uploading: boolean
+) {
+  const seedValid =
+    options.seed === undefined ||
+    (Number.isSafeInteger(options.seed) && options.seed >= 0);
+  return (
+    !uploading &&
+    seedValid &&
+    (mode !== "edit" ||
+      (options.images.length > 0 &&
+        options.images.length <= (model?.max_refs ?? 0)))
+  );
+}
+function generationBody(
+  model: string,
+  mode: "t2i" | "edit",
+  size: string,
+  prompt: string,
+  options: EditOptions
+): GenerateInput {
+  return {
+    ...options,
+    images: mode === "edit" ? options.images : undefined,
+    mode,
+    model,
+    prompt: prompt.trim(),
+    size: size === "auto" ? undefined : size,
+  };
+}
 
 const TEST_PROMPT =
   "一只橘猫坐在洒着晨光的窗台上，窗外有绿叶，温暖的插画风格。";
@@ -65,11 +119,7 @@ function terminal(generation: GenerationView) {
 }
 
 function submissionKey(previous: PendingRequest | null, body: GenerateInput) {
-  if (
-    previous?.body.model === body.model &&
-    previous.body.prompt === body.prompt &&
-    previous.body.size === body.size
-  ) {
+  if (previous && JSON.stringify(previous.body) === JSON.stringify(body)) {
     return previous.key;
   }
   return crypto.randomUUID();
@@ -138,6 +188,16 @@ export function ImageGenerator({
   );
   const [prompt, setPrompt] = useState("");
   const [modelId, setModelId] = useState("");
+  const [preferredMode, setMode] = useState<"t2i" | "edit">("t2i");
+  const [options, setOptions] = useState<EditOptions>({ images: [] });
+  const [uploading, setUploading] = useState(false);
+  function changeModel(id: string) {
+    if (uploading) {
+      return;
+    }
+    setModelId(id);
+    setOptions({ images: [] });
+  }
   const [preferredSize, setSize] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submittedId, setTaskId] = useState<string | null>(null);
@@ -151,9 +211,7 @@ export function ImageGenerator({
   const inProgress = useRef(false);
 
   const model = models.find((item) => item.id === modelId) ?? models[0];
-  const size = model?.sizes.includes(preferredSize)
-    ? preferredSize
-    : (model?.sizes[0] ?? "");
+  const { mode, size } = selectedOptions(model, preferredMode, preferredSize);
   const cost = creditExempt ? 0 : (model?.cost ?? 0);
   const affordable = balance >= cost;
   const pending = submitting || taskId !== null;
@@ -212,20 +270,22 @@ export function ImageGenerator({
     };
   }, [router, signedIn, taskId]);
 
-  const canSubmit = submissionAvailable(
-    model,
-    size,
-    prompt,
-    affordable,
-    signedIn,
-    enabled,
-    pending
-  );
+  const canSubmit =
+    optionsReady(model, mode, options, uploading) &&
+    submissionAvailable(
+      model,
+      size,
+      prompt,
+      affordable,
+      signedIn,
+      enabled,
+      pending
+    );
   async function submit() {
     if (!(canSubmit && model) || inProgress.current) {
       return;
     }
-    const body = { model: model.id, prompt: prompt.trim(), size };
+    const body = generationBody(model.id, mode, size, prompt, options);
     const key = submissionKey(request.current, body);
     request.current = { body, key };
     inProgress.current = true;
@@ -291,10 +351,21 @@ export function ImageGenerator({
           <GenerationOptions
             model={model}
             models={models}
-            onModelChange={setModelId}
+            onModelChange={changeModel}
             onSizeChange={setSize}
             size={size}
           />
+          {model !== undefined && (
+            <ReferenceOptions
+              key={model.id}
+              mode={mode}
+              model={model}
+              onBusy={setUploading}
+              onChange={setOptions}
+              onError={setError}
+              onMode={setMode}
+            />
+          )}
           {enabled ? null : (
             <p className="text-sm text-muted-foreground">
               生图暂时关闭，请稍后再试。
@@ -346,12 +417,12 @@ export function ImageGenerator({
             <GenerationStyleGallery
               model={model}
               models={models}
-              onFillExample={() => {
-                setPrompt(STYLE_PREVIEW_PROMPT);
+              onFillExample={(examplePrompt) => {
+                setPrompt(examplePrompt ?? STYLE_PREVIEW_PROMPT);
                 setError(null);
                 document.getElementById("prompt")?.focus();
               }}
-              onModelChange={setModelId}
+              onModelChange={changeModel}
             />
           }
           pending={submitting || (pending && result?.id === taskId)}
@@ -548,6 +619,11 @@ function PromptInput({
         value={initialPrompt}
       />
       <FieldDescription>回车生成，按 Shift + 回车换行</FieldDescription>
+      {prefersEnglishPrompt(initialModelId) ? (
+        <p className="text-amber-700 text-xs leading-relaxed dark:text-amber-300">
+          当前所选风格建议使用英文提示词，中文可能无法准确还原画面。
+        </p>
+      ) : null}
     </Field>
   );
 }
@@ -635,11 +711,14 @@ function GenerationOptions({
       <Field>
         <FieldLabel htmlFor="size">图片尺寸</FieldLabel>
         <NativeSelect
-          disabled={!model}
+          disabled={!model || size === "auto"}
           id="size"
           onChange={(event) => onSizeChange(event.target.value)}
           value={size}
         >
+          {size === "auto" && (
+            <NativeSelectOption value="auto">跟随参考图</NativeSelectOption>
+          )}
           {model ? (
             model.sizes.map((option) => (
               <NativeSelectOption key={option} value={option}>

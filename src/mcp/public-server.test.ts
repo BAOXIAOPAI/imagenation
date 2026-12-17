@@ -66,7 +66,14 @@ describe("public MCP boundary", () => {
         { cost: 2, id: "model-1", sizes: [secret, "1024x1024"] },
       ])
     ).toEqual([
-      { cost: 2, id: "model-1", modes: ["t2i"], sizes: ["1024x1024"] },
+      {
+        cost: 2,
+        id: "model-1",
+        max_refs: 0,
+        modes: ["t2i"],
+        sizes: ["1024x1024"],
+        variants: [],
+      },
     ]);
   });
   it("charges separate IP and account request gates and fails closed", async () => {

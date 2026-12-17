@@ -8,6 +8,7 @@ const STYLE_DIALECTS: Record<
   Profile["dialect"]
 > = {
   anima: "anime-prose",
+  h3img: "generic-prose",
   mengyi: "generic-prose",
   moss: "anime-prose",
   qwen21: "qwen-prose",

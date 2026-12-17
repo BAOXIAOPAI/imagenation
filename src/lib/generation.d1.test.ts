@@ -370,6 +370,56 @@ describe("account MCP admission and settlement", () => {
     expect(await quota()).toMatchObject([{ used_count: 2 }]);
   });
 
+  it("checks owner, expiry, channel and ordered reference mappings without R2 reservations", async () => {
+    const { resolveReferences } = await import("@/mcp/references");
+    const id = `ref_${createId()}`;
+    await env.DB.prepare("INSERT INTO mcp_reference_upload VALUES(?,?,?,?,?,?)")
+      .bind(
+        id,
+        userId,
+        "up_fixture",
+        "channel",
+        Date.now() + 10_000,
+        Date.now()
+      )
+      .run();
+    expect(
+      (await resolveReferences(env.DB, userId, [id, id], "channel")).images
+    ).toEqual(["up_fixture", "up_fixture"]);
+    await expect(
+      resolveReferences(env.DB, await fundedUser(1), [id])
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      resolveReferences(env.DB, userId, [id], "other")
+    ).rejects.toMatchObject({ status: 400 });
+    await env.DB.prepare(
+      "UPDATE mcp_reference_upload SET expires_at=0 WHERE id=?"
+    )
+      .bind(id)
+      .run();
+    await expect(resolveReferences(env.DB, userId, [id])).rejects.toMatchObject(
+      { status: 400 }
+    );
+    expect(
+      await env.DB.prepare("SELECT count(*) AS n FROM image_reservation").first(
+        "n"
+      )
+    ).toBe(0);
+  });
+  it("requires an explicit setting when claiming a paid model", async () => {
+    const [task] = await submit();
+    expect(
+      await claimQueuedTask(env.DB, task.id, "channel", Date.now(), false)
+    ).toBe(false);
+    await env.DB.prepare(
+      "INSERT INTO model_settings(id,label,cost,enabled) VALUES(?,?,2,1)"
+    )
+      .bind(task.model, "fixture")
+      .run();
+    expect(
+      await claimQueuedTask(env.DB, task.id, "channel", Date.now(), false)
+    ).toBe(true);
+  });
   it("replays a just-committed batch instead of reporting a stale preflight error", async () => {
     vi.mocked(getMcpQuotaSummary).mockImplementationOnce(async (...args) => {
       await submit();
@@ -669,5 +719,50 @@ describe("MCP generation accounting", () => {
       where: (generation, operators) => operators.eq(generation.id, task.id),
     });
     expect(cleaned).toBeUndefined();
+  });
+
+  it("enforces per-user daily_generation_limit across non-failed jobs", async () => {
+    await env.DB.prepare("UPDATE user SET daily_generation_limit=2 WHERE id=?")
+      .bind(userId)
+      .run();
+
+    const first = await startGeneration({
+      idempotencyKey: createId(),
+      request,
+      userId,
+    });
+    await env.DB.prepare("UPDATE generation SET status='succeeded' WHERE id=?")
+      .bind(first.id)
+      .run();
+
+    const failed = await startGeneration({
+      idempotencyKey: createId(),
+      request,
+      userId,
+    });
+    await env.DB.prepare(
+      "UPDATE generation SET status='failed', error_code='upstream' WHERE id=?"
+    )
+      .bind(failed.id)
+      .run();
+
+    const second = await startGeneration({
+      idempotencyKey: createId(),
+      request,
+      userId,
+    });
+    await env.DB.prepare("UPDATE generation SET status='succeeded' WHERE id=?")
+      .bind(second.id)
+      .run();
+
+    const balanceBefore = await getBalance(userId);
+    await expect(
+      startGeneration({
+        idempotencyKey: createId(),
+        request,
+        userId,
+      })
+    ).rejects.toThrow("今日生图次数已达上限");
+    expect(await getBalance(userId)).toBe(balanceBefore);
   });
 });

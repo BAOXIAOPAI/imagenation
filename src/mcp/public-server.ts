@@ -10,6 +10,7 @@ import {
   McpAccessError,
 } from "@/lib/mcp-access";
 import { consumeRateLimit, publicReadKey } from "@/lib/rate-limit";
+import { uploadReference } from "@/lib/reference-upload";
 import { availableModels, scheduler } from "@/lib/scheduler";
 import { getZenshiOAuthConfig } from "@/lib/zenshi-oauth";
 import { publicModels, publicToolList, tools } from "@/mcp/public-tools";
@@ -96,12 +97,12 @@ async function submitImages(
   name: "generate_image" | "batch_generate_images",
   args: Record<string, unknown>
 ) {
-  const input =
-    name === "generate_image"
-      ? tools.generate_image.schema.parse(args)
-      : tools.batch_generate_images.schema.parse(args);
-  const requests = "images" in input ? input.images : [input];
-  const key = input.idempotency_key ?? crypto.randomUUID();
+  const single =
+    name === "generate_image" ? tools.generate_image.schema.parse(args) : null;
+  const batch = single ? null : tools.batch_generate_images.schema.parse(args);
+  const requests = single ? [single] : (batch?.images ?? []);
+  const key =
+    single?.idempotency_key ?? batch?.idempotency_key ?? crypto.randomUUID();
   const rows = await startMcpGenerations({
     idempotencyKey: key,
     keyId: caller.keyId,
@@ -120,7 +121,7 @@ async function submitImages(
         .catch(() => console.warn("MCP scheduler wake deferred"))
     );
   }
-  if ("images" in input) {
+  if (!single) {
     return text({
       idempotency_key: key,
       tasks: rows.map((row) => ({
@@ -130,7 +131,7 @@ async function submitImages(
     });
   }
   const taskId = rows[0].id;
-  const deadline = Date.now() + (input.wait_seconds ?? 0) * 1000;
+  const deadline = Date.now() + (single.wait_seconds ?? 0) * 1000;
   let view = await taskView(db, caller.userId, taskId);
   while (
     view &&
@@ -172,6 +173,16 @@ async function callTool(
         require_pass: q.requirePass,
         used: q.used,
       });
+    }
+    case "upload_image": {
+      const input = tools.upload_image.schema.parse(args);
+      return text(
+        await uploadReference(
+          caller.userId,
+          input.base64 || input.data_url || "",
+          input.model
+        )
+      );
     }
     case "list_models":
       tools.list_models.schema.parse(args);
@@ -227,7 +238,7 @@ async function readRpcRequest(request: Request) {
   if (accept && !jsonAcceptPattern.test(accept)) {
     return rpcError(null, -32_600, "json_response_required", 406);
   }
-  const body = await readBoundedJson(request, 64 * 1024);
+  const body = await readBoundedJson(request, 12 * 1024 * 1024);
   if (!body.ok) {
     return rpcError(
       null,
@@ -314,7 +325,8 @@ async function verifyCaller(
   }
   const force =
     method === "tools/call" &&
-    (params?.name === "generate_image" ||
+    (params?.name === "upload_image" ||
+      params?.name === "generate_image" ||
       params?.name === "batch_generate_images");
   const verification = await verifyZenshiAccount(caller.userId, force);
   if (!verification.ok) {

@@ -7,6 +7,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Response as WorkerResponse } from "miniflare";
 import { createHttpWorker, readServerFn, signUp } from "./http-worker.mjs";
 
+const privateReference = /up_|private-link/;
+const siteReference = /^ref_/;
 const img = {
   mode: "t2i",
   model: "mock-general",
@@ -166,6 +168,7 @@ test("MCP HTTP: account-bound bearer keys, access switches, pass, protocol and r
     "get_result",
     "get_task",
     "list_models",
+    "upload_image",
   ]);
   const models = await call(w, uid, k1.secret, "list_models");
   assert.ok(models.structuredContent.models.some((x) => x.id === img.model));
@@ -271,6 +274,126 @@ test("MCP HTTP: generation rechecks Zenshi premium with a warm verification cach
   assert.equal(subsequent.status, 403);
   assert.equal((await subsequent.json()).error.message, "session_revoked");
   assert.equal(checks, 1);
+});
+
+test("Web and MCP edit use opaque, account-bound references with zero upload storage", async (t) => {
+  const w = await createHttpWorker();
+  t.after(w.dispose);
+  const a = await signUp(w, "Reference owner");
+  const b = await signUp(w, "Other account");
+  const uid = a.user.id;
+  const { secret } = await fn(w, a, "createAccountMcpKey", { name: "edit" });
+  const invoke = (name, args) => call(w, uid, secret, name, args);
+  const { models } = (await invoke("list_models")).structuredContent;
+  assert.ok(!models.some((m) => ["mock-paid", "mock-video"].includes(m.id)));
+  assert.deepEqual(models.find((m) => m.id === "qwen21").variants, ["turbo"]);
+  assert.equal(models.find((m) => m.id === "h3img").max_refs, 16);
+  assert.equal(
+    (await invoke("generate_image", { ...img, model: "mock-paid" }))
+      .structuredContent.http_status,
+    400
+  );
+  const base64 =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+  const data_url = `data:image/png;base64,${base64}`;
+  const qwen = {
+    mode: "edit",
+    model: "qwen21",
+    prompt: "change <image1>",
+    seed: 0,
+    variant: "turbo",
+  };
+  assert.equal(
+    (await invoke("generate_image", { ...qwen, image: base64 }))
+      .structuredContent.http_status,
+    402
+  );
+  assert.equal(
+    await w.db
+      .prepare("SELECT count(*) AS n FROM mcp_reference_upload")
+      .first("n"),
+    0
+  );
+  const uploaded = await invoke("upload_image", { base64 });
+  assert.doesNotMatch(JSON.stringify(uploaded), privateReference);
+  const id = uploaded.structuredContent.image;
+  assert.match(id, siteReference);
+  const web = await w.request("/api/reference-upload", {
+    body: { data_url, model: "qwen21" },
+    cookie: a.jar.header,
+  });
+  assert.equal(web.status, 200);
+  const second = (await web.json()).image;
+  assert.equal((await w.bucket.list()).objects.length, 0);
+  assert.equal(
+    await w.db
+      .prepare("SELECT used_bytes FROM image_storage WHERE id=1")
+      .first("used_bytes"),
+    0
+  );
+  assert.equal(
+    await w.db
+      .prepare("SELECT count(*) AS n FROM image_reservation")
+      .first("n"),
+    0
+  );
+  const generate = (actor, body) =>
+    w.request("/api/generate", {
+      body,
+      cookie: actor.jar.header,
+      headers: { "Idempotency-Key": randomUUID() },
+    });
+  assert.equal((await generate(b, { ...qwen, image: id })).status, 400);
+  assert.equal(
+    (await invoke("generate_image", { ...qwen, images: new Array(5).fill(id) }))
+      .structuredContent.http_status,
+    400
+  );
+  await w.db
+    .prepare(
+      "INSERT INTO credit_account(user_id,balance,created_at,updated_at) VALUES(?,12,?,?) ON CONFLICT(user_id) DO UPDATE SET balance=12"
+    )
+    .bind(uid, Date.now(), Date.now())
+    .run();
+  const task = await generate(a, { ...qwen, images: [id, second] });
+  assert.equal(task.status, 202);
+  const { generation } = await task.json();
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    // biome-ignore lint/performance/noAwaitInLoops: Poll the isolated DO until terminal.
+    const row = await w.db
+      .prepare("SELECT status,mode,variant,seed FROM generation WHERE id=?")
+      .bind(generation.id)
+      .first();
+    if (row.status !== "pending") {
+      assert.deepEqual(row, {
+        mode: "edit",
+        seed: 0,
+        status: "succeeded",
+        variant: "turbo",
+      });
+      break;
+    }
+    await sleep(500);
+  }
+  assert.ok(Date.now() < deadline);
+  const batch = await invoke("batch_generate_images", {
+    images: [
+      { ...qwen, image: data_url },
+      {
+        images: new Array(16).fill(id),
+        mode: "edit",
+        model: "h3img",
+        prompt: "combine",
+      },
+    ],
+  });
+  assert.equal(batch.structuredContent.tasks.length, 2);
+  for (const item of batch.structuredContent.tasks) {
+    // biome-ignore lint/performance/noAwaitInLoops: Batch order is serial.
+    assert.equal((await ready(w, uid, secret, item.task_id)).status, "done");
+  }
+  assert.equal((await invoke("get_quota")).structuredContent.balance, 6);
 });
 
 test("MCP HTTP: regular 50-image cap, charged unlimited pass, atomic admissions, refunds and one-time R2 image", async (t) => {
