@@ -4,9 +4,9 @@
 
 **把灵感变成图像：一个运行在 Cloudflare 边缘网络上的中文 AI 生图与 MCP 服务。**
 
-面向创作者与课程评审的在线体验项目，集成多风格工作台、参考图编辑、积分账户、账户级 MCP 和轻量管理后台。
+面向创作者的在线 AI 生图平台，集成多风格工作台、参考图编辑、积分账户、账户级 MCP 和轻量管理后台。
 
-[在线体验](https://imagenation.us.ci) · [BS 课程体验说明](https://imagenation.us.ci/auth) · [部署与运维文档](docs/staging-cloudflare.md)
+[在线体验](https://imagenation.us.ci) · [快速体验入口](https://imagenation.us.ci/auth) · [部署与运维文档](docs/staging-cloudflare.md)
 
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
 [![D1](https://img.shields.io/badge/Cloudflare-D1-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/d1/)
@@ -19,11 +19,11 @@
 
 </div>
 
-> **项目定位**：面向课程展示和实际体验的全栈 AI 图像生成 SaaS。前端工作台通过 Cloudflare Workers 提供服务，D1 管理账户、任务与积分，SQLite Durable Objects 协调调度，R2 保存私有生成结果；推理由配置的上游通道完成。
+> **项目定位**：基于 Cloudflare 边缘网络构建的全栈 AI 图像生成 SaaS。前端工作台通过 Cloudflare Workers 提供服务，D1 管理账户、任务与积分，SQLite Durable Objects 协调调度，R2 保存私有生成结果；推理由配置的上游通道完成。
 
 ## 目录
 
-- [在线体验与 BS 课程快速体验](#在线体验与-bs-课程快速体验)
+- [在线体验与快速上手](#在线体验与快速上手)
 - [首页工作台](#首页工作台)
 - [核心功能亮点](#核心功能亮点)
 - [系统架构](#系统架构)
@@ -31,19 +31,19 @@
 - [Cloudflare 部署与运维](#cloudflare-部署与运维)
 - [项目文档](#项目文档)
 
-## 在线体验与 BS 课程快速体验
+## 在线体验与快速上手
 
 **线上地址：** [https://imagenation.us.ci](https://imagenation.us.ci)
 
-1. 打开 [登录 / 注册页](https://imagenation.us.ci/auth)。
-2. 点击「**BS 课程可使用指定账号体验**」，页面会自动填入课程体验账号，无需手动复制凭据。
-3. 点击登录即可进入工作台。体验账号固定 **50 次/日**生图上限，并支持多地并发登录；MCP 与网页端共享账号额度及积分。
-4. 请勿在公开截图、录屏或讨论中展示任何 MCP Bearer Key。首次进入 MCP 面板时可查看接入说明，但不需要为了阅读本 README 创建或公开密钥。
+1. 打开 [登录 / 注册页](https://imagenation.us.ci/auth)，可直接通过邮箱注册账号（默认开放注册，邀请码选填）。
+2. 如需免注册快速体验，可点击注册切换栏下方的体验账号快捷入口，页面会自动切换至登录并填入公共体验账号。
+3. 公共体验账号固定 **50 次/日**生图上限，支持多设备并发登录；MCP 与网页端共享账号额度及积分。
+4. 请勿在公开截图、录屏或讨论中展示任何 MCP Bearer Key。首次进入 MCP 面板时可查看接入说明，不需要为了阅读文档创建或公开密钥。
 
-> 课程账号凭据由体验入口按需填入，不在此处重复列明；请勿将账号信息写入代码、日志或公开 issue。该账号适用于课程评审体验，不承诺个人数据隔离。
+> 公共体验账号凭据由页面入口按需填入，仅用于功能演示与快速体验，不承诺个人数据隔离。
 
 <p align="center">
-  <img src="docs/screenshots/auth-bs-demo.png" alt="线上公开注册与 BS 课程体验入口" width="720">
+  <img src="docs/screenshots/auth-bs-demo.png" alt="线上公开注册与登录页面" width="720">
 </p>
 
 ## 首页工作台
