@@ -104,16 +104,31 @@
 
 ```mermaid
 flowchart LR
-    U[浏览器 Web 工作台] -->|HTTPS / TanStack Start| W[Cloudflare Workers]
-    C[MCP Client] -->|Streamable HTTP /mcp/userId| W
-    W -->|账户、积分、任务、审计| D[(Cloudflare D1)]
-    W -->|调度、限流、冷却与状态| DO[(SQLite Durable Object)]
-    W -->|私有图片对象| R2[(Cloudflare R2)]
-    DO -->|任务分派| W
-    W -->|受控推理请求| P[上游推理通道]
-    P -->|生成结果| W
-    W -->|授权读取 / 临时 MCP 结果| U
-    W -->|MCP 工具与任务结果| C
+    subgraph Client["客户端层"]
+        direction TB
+        U["浏览器 Web 工作台"]
+        C["AI / MCP 客户端"]
+    end
+
+    subgraph Edge["Cloudflare 边缘层"]
+        direction TB
+        W["Cloudflare Workers<br/>TanStack Start · Better Auth · MCP"]
+        DO[("SQLite Durable Object<br/>任务调度 · 限流 · 通道冷却")]
+    end
+
+    subgraph Infra["存储与推理层"]
+        direction TB
+        D[("Cloudflare D1<br/>用户 · 积分 · 任务 · 审计")]
+        R2[("Cloudflare R2<br/>私有图片存储")]
+        P["上游推理通道<br/>文生图 · 改图 · 参考图直传"]
+    end
+
+    U <-->|"HTTPS 页面与接口"| W
+    C <-->|"Streamable HTTP /mcp/:userId"| W
+    W <-->|"任务派发与限流状态"| DO
+    W <-->|"账户与积分事务读写"| D
+    W <-->|"授权读写与限时清理"| R2
+    W <-->|"受控推理与结果拉取"| P
 ```
 
 浏览器提交任务后先由 D1 原子预留积分并返回任务 ID，调度对象负责协调并发与通道状态；成功图片保存在私有 R2，读取时校验身份、所有权和有效期。MCP 临时结果采用一次性领取窗口，不能将长期存储的公网图片地址当作访问凭据。
