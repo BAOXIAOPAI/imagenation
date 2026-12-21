@@ -122,8 +122,8 @@ export async function availableModels(options?: {
     });
 }
 
-export async function readKeyPool() {
-  const result = await scheduler("/keys");
+export async function readKeyPool(probe = false) {
+  const result = await scheduler(probe ? "/keys?probe=1" : "/keys");
   if (!result.ok) {
     throw new Error("暂时无法读取调度器状态。");
   }

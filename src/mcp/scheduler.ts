@@ -15,6 +15,7 @@ const KEY_PATH_PATTERN = /^\/keys\/([a-zA-Z0-9_-]+)$/;
 
 const TASK_TIMEOUT = 30 * 60_000;
 const DISCOVERY_TTL = 10 * 60_000;
+const PROBE_TTL = 60_000;
 const LEASE_MS = 120_000;
 
 /** Atomic claim shared by every channel; the preceding job must be terminal. */
@@ -291,22 +292,29 @@ export class Scheduler {
     return cooldown;
   }
 
-  private discover() {
-    this.discovery ??= this.discoverKeys().finally(() => {
+  private discover(ttl = DISCOVERY_TTL) {
+    this.discovery ??= this.discoverKeys(ttl).finally(() => {
       this.discovery = undefined;
     });
     return this.discovery;
   }
 
-  private async discoverKeys() {
+  private async discoverKeys(ttl = DISCOVERY_TTL) {
     for (const config of this.config.keys) {
       const key = this.key(config.id);
+      const [recent] = [
+        ...this.ctx.storage.sql.exec<{ failed_at: number }>(
+          "SELECT failed_at FROM key_recent_failure WHERE id=?",
+          key.id
+        ),
+      ];
+      const lastAttemptAt = Math.max(key.checked_at, recent?.failed_at ?? 0);
       if (
         !key.enabled ||
         key.health !== "healthy" ||
         key.cooldown > Date.now() ||
         this.group(config.groupId).cooldown > Date.now() ||
-        key.checked_at + DISCOVERY_TTL > Date.now()
+        lastAttemptAt + ttl > Date.now()
       ) {
         continue;
       }
@@ -428,6 +436,13 @@ export class Scheduler {
       return new Response(null, { status: 503 });
     }
   }
+  private async handleKeys(probe: boolean) {
+    if (probe) {
+      await this.discover(PROBE_TTL);
+    }
+    return Response.json(await this.snapshots());
+  }
+
   async fetch(request: Request) {
     const { pathname: path, searchParams } = new URL(request.url);
     if (path === "/upload" && request.method === "POST") {
@@ -444,7 +459,7 @@ export class Scheduler {
       return new Response(null, { status: 204 });
     }
     if (request.method === "GET" && path === "/keys") {
-      return Response.json(await this.snapshots());
+      return this.handleKeys(searchParams.get("probe") === "1");
     }
     if (request.method === "GET" && path === "/models") {
       if (searchParams.get("refresh") === "background") {

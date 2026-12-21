@@ -18,24 +18,33 @@ export const checkGenerationAvailability = createServerFn({
     return { checkedAt, lastSuccessAt: null, status: "mock" as const };
   }
   const [keys, models, lastSuccessAt] = await Promise.all([
-    readKeyPool(),
+    readKeyPool(true),
     modelSettings(),
     env.DB.prepare(
       "SELECT completed_at FROM generation WHERE status='succeeded' ORDER BY completed_at DESC LIMIT 1"
     ).first<number>("completed_at"),
   ]);
-  const candidates = keys.filter(
-    (key) =>
+  const now = Date.now();
+  const candidates = keys.filter((key) => {
+    const failedSinceLastCheck =
+      key.lastFailureAt !== null &&
+      key.lastFailureAt >= (key.modelCheckedAt ?? 0) &&
+      key.lastError !== "rate";
+    const faultCooldown = key.cooldownUntil > now && key.lastError !== "rate";
+    return (
       key.enabled &&
       key.health === "healthy" &&
+      !failedSinceLastCheck &&
+      !faultCooldown &&
       key.models.some((model) => models.get(model.id)?.enabled !== 0)
-  );
-  const now = Date.now();
+    );
+  });
   const ready = candidates.some((key) => {
     const groupActive = keys
       .filter((other) => other.groupId === key.groupId)
       .reduce((sum, other) => sum + other.active, 0);
     return (
+      key.cooldownUntil <= now &&
       key.nextSubmitAt <= now &&
       key.active < key.concurrency &&
       groupActive < key.groupConcurrency
