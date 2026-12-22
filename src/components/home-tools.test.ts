@@ -11,9 +11,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { HomeNotices } from "@/components/home-notices";
 import { HomeTools } from "@/components/home-tools";
 
-const { loadAccount, invalidate } = vi.hoisted(() => ({
+const { loadAccount, invalidate, loadAnnouncementHistory } = vi.hoisted(() => ({
   invalidate: vi.fn(),
   loadAccount: vi.fn(),
+  loadAnnouncementHistory: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children }: { to: string; children: React.ReactNode }) =>
@@ -24,6 +25,9 @@ vi.mock("@/lib/mcp-access.functions", () => ({ loadAccountMcp: loadAccount }));
 vi.mock("@/lib/credits.functions", () => ({ claimDailyCheckIn: vi.fn() }));
 vi.mock("@/lib/generation-availability.functions", () => ({
   checkGenerationAvailability: vi.fn(),
+}));
+vi.mock("@/lib/site-announcement.functions", () => ({
+  getSiteAnnouncementHistory: loadAnnouncementHistory,
 }));
 vi.mock("@/components/account-mcp", () => ({
   AccountMcpPanel: ({
@@ -84,6 +88,31 @@ it("automatically opens a new announcement once and top button always reopens th
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "公告" }));
   expect(await screen.findByRole("dialog")).toBeDefined();
+});
+
+it("lets anonymous and new users browse historical announcements inside the dialog", async () => {
+  loadAnnouncementHistory.mockResolvedValue([
+    {
+      body: "最新恢复正文",
+      id: "hist-2",
+      publishedAt: Date.now(),
+      revision: "revision-one",
+      title: "已发布公告",
+    },
+    {
+      body: "历史故障通知内容",
+      id: "hist-1",
+      publishedAt: Date.now() - 86_400_000,
+      revision: "revision-old",
+      title: "昨日故障通知",
+    },
+  ]);
+  render(createElement(NoticesHarness));
+  expect(await screen.findByRole("dialog")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "历史公告" }));
+  expect(await screen.findByText("昨日故障通知")).toBeDefined();
+  expect(screen.getByText("历史故障通知内容")).toBeDefined();
+  expect(loadAnnouncementHistory).toHaveBeenCalledTimes(1);
 });
 
 it("omits the announcement action when unpublished and shows anonymous MCP guidance without an account read", async () => {

@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { formatMoment } from "@/lib/format";
 import {
+  deleteSiteAnnouncementHistoryItem,
   getAdminSiteAnnouncement,
   saveSiteAnnouncement,
   unpublishSiteAnnouncement,
@@ -41,6 +43,23 @@ function AnnouncementsPage() {
       await router.invalidate();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "暂时无法更新公告。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteHistory(id: string) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await deleteSiteAnnouncementHistoryItem({ data: { id } });
+      setNotice("已删除该条历史公告。");
+      await router.invalidate();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "暂时无法删除历史公告。"
+      );
     } finally {
       setBusy(false);
     }
@@ -116,6 +135,51 @@ function AnnouncementsPage() {
           ) : null}
         </div>
       </form>
+      <section className="max-w-2xl space-y-3">
+        <h3 className="font-medium text-base">
+          历史公告记录（{initial.history.length}）
+        </h3>
+        {initial.history.length ? (
+          <div className="space-y-3">
+            {initial.history.map((item) => (
+              <article
+                className="rounded-2xl border border-border/80 p-4"
+                key={item.id}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-sm">{item.title}</span>
+                    {item.revision === initial.revision ? (
+                      <span className="rounded-full bg-foreground px-2 py-0.5 text-[10px] text-background">
+                        当前线上
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <time className="text-muted-foreground text-xs">
+                      {formatMoment(item.publishedAt)}
+                    </time>
+                    <Button
+                      disabled={busy}
+                      onClick={() => deleteHistory(item.id)}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      删除
+                    </Button>
+                  </div>
+                </div>
+                <p className="mt-2 whitespace-pre-line break-words text-muted-foreground text-xs leading-6">
+                  {item.body}
+                </p>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="text-muted-foreground text-sm">暂无历史公告记录。</p>
+        )}
+      </section>
     </section>
   );
 }

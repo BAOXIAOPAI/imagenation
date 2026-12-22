@@ -13,6 +13,14 @@ export type PublishedAnnouncement = {
   revision: string;
 };
 
+export type AnnouncementHistoryItem = {
+  id: string;
+  title: string;
+  body: string;
+  revision: string;
+  publishedAt: number;
+};
+
 const draft = {
   body: [
     "1. 个人生图工作站\n本站为个人搭建与维护的 AI 生图工作站，仅供日常体验与创作使用，并非商业托管服务。",
@@ -31,16 +39,34 @@ export const getSiteAnnouncement = createServerFn({ method: "GET" }).handler(
   }
 );
 
+export const getSiteAnnouncementHistory = createServerFn({
+  method: "GET",
+}).handler(async () => {
+  await consumePublicRead("site-announcement-history", getRequestHeaders());
+  const { results } = await env.DB.prepare(
+    "SELECT id, title, body, revision, published_at AS publishedAt FROM site_announcement_history ORDER BY published_at DESC, rowid DESC LIMIT 20"
+  ).all<AnnouncementHistoryItem>();
+  return results;
+});
+
 export const getAdminSiteAnnouncement = createServerFn({
   method: "GET",
 }).handler(async () => {
   await ensureAdmin();
-  const row = await env.DB.prepare(
-    "SELECT draft_title AS title, draft_body AS body, revision, published_title AS publishedTitle FROM site_announcement WHERE id=1"
-  ).first<
-    typeof draft & { revision: string | null; publishedTitle: string | null }
-  >();
-  return row ?? { ...draft, publishedTitle: null, revision: null };
+  const [row, history] = await Promise.all([
+    env.DB.prepare(
+      "SELECT draft_title AS title, draft_body AS body, revision, published_title AS publishedTitle FROM site_announcement WHERE id=1"
+    ).first<
+      typeof draft & { revision: string | null; publishedTitle: string | null }
+    >(),
+    env.DB.prepare(
+      "SELECT id, title, body, revision, published_at AS publishedAt FROM site_announcement_history ORDER BY published_at DESC, rowid DESC LIMIT 50"
+    ).all<AnnouncementHistoryItem>(),
+  ]);
+  return {
+    ...(row ?? { ...draft, publishedTitle: null, revision: null }),
+    history: history.results,
+  };
 });
 
 export const saveSiteAnnouncement = createServerFn({ method: "POST" })
@@ -54,22 +80,46 @@ export const saveSiteAnnouncement = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const actor = await ensureAdminMutation();
     const revision = data.publish ? crypto.randomUUID() : null;
-    await env.DB.prepare(
-      `INSERT INTO site_announcement(id,draft_title,draft_body,published_title,published_body,revision)
+    const statements = [
+      env.DB.prepare(
+        `INSERT INTO site_announcement(id,draft_title,draft_body,published_title,published_body,revision)
        VALUES(1,?1,?2,CASE WHEN ?3 IS NOT NULL THEN ?1 END,CASE WHEN ?3 IS NOT NULL THEN ?2 END,?3)
        ON CONFLICT(id) DO UPDATE SET draft_title=excluded.draft_title,draft_body=excluded.draft_body,
          published_title=COALESCE(excluded.published_title,site_announcement.published_title),
          published_body=COALESCE(excluded.published_body,site_announcement.published_body),
          revision=COALESCE(excluded.revision,site_announcement.revision)`
-    )
-      .bind(data.title, data.body, revision)
-      .run();
+      ).bind(data.title, data.body, revision),
+    ];
+    if (revision) {
+      statements.push(
+        env.DB.prepare(
+          "INSERT INTO site_announcement_history(id,title,body,revision,published_at) VALUES(?,?,?,?,?)"
+        ).bind(crypto.randomUUID(), data.title, data.body, revision, Date.now())
+      );
+    }
+    await env.DB.batch(statements);
     await recordAdminAudit(actor.user.id, {
       action: data.publish
         ? "announcement.published"
         : "announcement.draft_saved",
       targetId: "1",
       targetType: "site_announcement",
+    });
+  });
+
+export const deleteSiteAnnouncementHistoryItem = createServerFn({
+  method: "POST",
+})
+  .validator(z.object({ id: z.string().trim().min(1).max(80) }))
+  .handler(async ({ data }) => {
+    const actor = await ensureAdminMutation();
+    await env.DB.prepare("DELETE FROM site_announcement_history WHERE id=?")
+      .bind(data.id)
+      .run();
+    await recordAdminAudit(actor.user.id, {
+      action: "announcement.history_deleted",
+      targetId: data.id,
+      targetType: "site_announcement_history",
     });
   });
 

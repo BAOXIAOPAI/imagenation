@@ -15,7 +15,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { claimDailyCheckIn } from "@/lib/credits.functions";
 import { formatMoment } from "@/lib/format";
 import { checkGenerationAvailability } from "@/lib/generation-availability.functions";
-import type { PublishedAnnouncement } from "@/lib/site-announcement.functions";
+import {
+  type AnnouncementHistoryItem,
+  getSiteAnnouncementHistory,
+  type PublishedAnnouncement,
+} from "@/lib/site-announcement.functions";
 import { cn } from "@/lib/utils";
 
 const statusLabels = {
@@ -207,6 +211,64 @@ function ChannelStatusRow({
   );
 }
 
+function AnnouncementHistoryList({
+  currentRevision,
+  error,
+  items,
+  loading,
+}: {
+  currentRevision: string;
+  error: string;
+  items: AnnouncementHistoryItem[];
+  loading: boolean;
+}) {
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 py-8 text-muted-foreground text-sm">
+        <Spinner />
+        正在加载历史公告…
+      </div>
+    );
+  }
+  if (error) {
+    return <p className="py-4 text-destructive text-sm">{error}</p>;
+  }
+  if (!items.length) {
+    return (
+      <p className="py-6 text-center text-muted-foreground text-sm">
+        暂无历史公告记录。
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      {items.map((item) => (
+        <article
+          className="rounded-2xl border border-border/80 bg-muted/20 p-4"
+          key={item.id}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 font-medium text-sm">
+              <span>{item.title}</span>
+              {item.revision === currentRevision ? (
+                <span className="rounded-full bg-foreground px-2 py-0.5 font-normal text-[10px] text-background">
+                  当前
+                </span>
+              ) : null}
+            </h3>
+            <time className="text-muted-foreground text-xs">
+              {formatMoment(item.publishedAt)}
+            </time>
+          </div>
+          <p className="mt-2 whitespace-pre-line break-words text-muted-foreground text-xs leading-6">
+            {item.body}
+          </p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 function AnnouncementRow({
   announcement,
   onOpen,
@@ -218,6 +280,29 @@ function AnnouncementRow({
   open: boolean;
   setOpen: (open: boolean) => void;
 }) {
+  const [tab, setTab] = useState<"current" | "history">("current");
+  const [history, setHistory] = useState<AnnouncementHistoryItem[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+
+  async function openHistoryTab() {
+    setTab("history");
+    if (historyLoaded || historyLoading) {
+      return;
+    }
+    setHistoryLoading(true);
+    setHistoryError("");
+    try {
+      setHistory(await getSiteAnnouncementHistory());
+      setHistoryLoaded(true);
+    } catch {
+      setHistoryError("暂时无法加载历史公告，请稍后重试。");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
   return (
     <>
       <button
@@ -234,15 +319,62 @@ function AnnouncementRow({
         </span>
         <span className="shrink-0 text-muted-foreground text-xs">查看公告</span>
       </button>
-      <Dialog onOpenChange={setOpen} open={open}>
+      <Dialog
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setTab("current");
+          }
+          setOpen(nextOpen);
+        }}
+        open={open}
+      >
         <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader className="space-y-2 pr-7">
-            <DialogTitle className="text-xl">{announcement.title}</DialogTitle>
+          <DialogHeader className="space-y-3 pr-7">
+            <DialogTitle className="text-xl">
+              {tab === "current" ? announcement.title : "历史公告"}
+            </DialogTitle>
             <DialogDescription className="sr-only">站点公告</DialogDescription>
+            <div className="inline-flex w-fit rounded-full border border-border/80 bg-muted/35 p-0.5">
+              <button
+                aria-pressed={tab === "current"}
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs transition-colors",
+                  tab === "current"
+                    ? "bg-foreground text-background"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+                onClick={() => setTab("current")}
+                type="button"
+              >
+                当前公告
+              </button>
+              <button
+                aria-pressed={tab === "history"}
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs transition-colors",
+                  tab === "history"
+                    ? "bg-foreground text-background"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+                onClick={openHistoryTab}
+                type="button"
+              >
+                历史公告
+              </button>
+            </div>
           </DialogHeader>
-          <div className="whitespace-pre-line break-words text-sm leading-7">
-            {announcement.body}
-          </div>
+          {tab === "current" ? (
+            <div className="whitespace-pre-line break-words text-sm leading-7">
+              {announcement.body}
+            </div>
+          ) : (
+            <AnnouncementHistoryList
+              currentRevision={announcement.revision}
+              error={historyError}
+              items={history}
+              loading={historyLoading}
+            />
+          )}
           <DialogFooter>
             <DialogClose render={<Button type="button" />}>知道了</DialogClose>
           </DialogFooter>
